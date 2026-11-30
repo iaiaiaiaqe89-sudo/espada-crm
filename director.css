@@ -1,0 +1,58 @@
+/* Вкладка «Директор»: финансы, команда, рост. Строится из тех же блоков, что отчёт по пробным. */
+
+.dr-bar { flex-wrap: wrap; }
+.dr-secs { flex: 1 1 340px; min-width: 0; }
+.dr-secs .chip-btn { padding: 0 6px; }
+.dr-month { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.dr-month b { min-width: 124px; text-align: center; font-size: 15px; font-weight: 650; }
+.dr-prev svg { transform: rotate(90deg); }
+.dr-next svg { transform: rotate(-90deg); }
+.dr-month .icon-btn[disabled] { opacity: .3; pointer-events: none; }
+
+.dr-hello .stat b { white-space: nowrap; }
+@media (max-width: 759px) {
+  .dr-hello { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dr-month { width: 100%; justify-content: space-between; }
+  .dr-secs .chip-btn { font-size: 13px; }
+}
+.dr-note { margin: 12px 0 0; }
+.dr-cols { margin-top: 4px; }
+
+/* Требует внимания */
+.dr-alert { align-items: center; }
+.dr-dot { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--card-2); color: var(--muted); }
+.dr-dot svg { width: 18px; height: 18px; }
+.dr-alert.red .dr-dot { background: var(--red-soft); color: var(--red); }
+.dr-alert.amber .dr-dot { background: var(--amber-soft); color: var(--amber); }
+.dr-go { flex: none; color: var(--faint); }
+.dr-go svg { width: 16px; height: 16px; transform: rotate(-90deg); }
+
+/* Расходы и зарплаты */
+.dr-exp, .dr-zp-row { align-items: center; }
+.dr-sum { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 15px; }
+.dr-week + .dr-week { border-top: 1px solid var(--line); }
+.dr-week-h { display: flex; align-items: center; gap: 8px; padding: 11px 14px 0; font-size: 13px; font-weight: 650; color: var(--muted); }
+.dr-week-h .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.dr-week-h.tap { cursor: pointer; padding-bottom: 11px; }
+.dr-week-h .pill svg { width: 11px; height: 11px; }
+.dr-fold { display: inline-flex; color: var(--faint); }
+.dr-fold svg { width: 15px; height: 15px; transform: rotate(-90deg); transition: transform .2s ease; }
+.dr-fold.open svg { transform: none; }
+.dr-paid { flex: none; }
+.dr-paid svg { width: 15px; height: 15px; }
+
+.dr-kv { grid-template-columns: 150px 1fr; }
+.dr-kv small { font-size: 12.5px; }
+.dr-table th, .dr-table td { white-space: nowrap; }
+.dr-team td:first-child { font-weight: 650; }
+.neg, .table td.neg { color: var(--red); }
+.muted { color: var(--muted); }
+@media (min-width: 1000px) {
+  .dr-bar { flex-wrap: nowrap; }
+  .dr-secs { flex: 0 1 480px; }
+  .dr-secs .chip-btn { white-space: nowrap; }
+  .dr-month { margin-left: 8px; }
+  /* подпись под суммой: «поступления», «ЗП преподавателей» в строку не помещаются */
+  .dr-hello .stat { display: block; }
+  .dr-hello .stat b { display: block; }
+}

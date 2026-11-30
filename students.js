@@ -79,6 +79,7 @@ async function arLoad(force) {
 /** В «Базе» что-то поменялось (запись, оплата, итог пробного) — при следующем показе списки обновятся. */
 function stDirty() {
   SM.at = 0; AR.at = 0;
+  if (typeof DR !== 'undefined') { DR.at = 0; DR.dirty = true; } // директору — свежая сверка «Базы»
   Object.values(SC).forEach((c) => { c.stale = true; });
   if (isTeacher()) return;
   if (S.view === 'students') smLoad(true);

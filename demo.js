@@ -129,7 +129,7 @@ const Demo = (() => {
 
   const A = {
     bootstrap: () => ({
-      me: 'Алтынай', main: 'Алтынай', users: USERS, today: day(0), teachers: TEACHERS, settings: SETTINGS,
+      me: 'Алтынай', main: 'Алтынай', director: true, users: USERS, today: day(0), teachers: TEACHERS, settings: SETTINGS,
       results: [], tasks: db.tasks, trials: db.trials, payments: db.payments,
       telegram: { bot: 'espada_demo_bot', linked: false, link: 'https://t.me/' },
       teacherBot: TEACHERS.map((n, i) => ({ name: n, linked: i < 2, link: 'https://t.me/espada_demo_bot?start=t' + i,
@@ -558,6 +558,113 @@ const Demo = (() => {
     tMsg: (r) => {
       addTask({ title: `От ${r.as}: ${r.text}`, leadName: r.student ? `${r.student} (${r.as})` : '', due: soon(), author: r.as + ' (преп.)' });
       return { ok: true };
+    },
+  });
+
+  /* ---------- Панель директора ---------- */
+  const mStart = (k) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return dS(d); };
+  function dirDb() {
+    if (db.dir && db.dir.v === 1) return db.dir;
+    const ym0 = day(0).slice(0, 7);
+    const cats = ['Аренда', 'ЗП администрации', 'Реклама', 'Коммунальные услуги', 'Связь и интернет', 'Материалы и канцелярия', 'Налоги и банк',
+      'Ремонт и оборудование', 'Прочее'];
+    const expenses = [], income = [], zp = [], moves = [], days = [];
+    for (let k = 3; k >= 0; k--) {
+      const at = (dd) => mStart(k).slice(0, 8) + p2(dd);
+      const past = (x) => x <= day(0);
+      [[1, 'Аренда', 60000, 'аренда офиса', 'r1'], [5, 'ЗП администрации', 25000, 'Билал', 'r2'], [10, 'Связь и интернет', 1500, '', 'r3']]
+        .forEach(([dd, c, sum, m, rec]) => { if (past(at(dd))) expenses.push({ id: id(), d: at(dd), c, s: sum, m, who: 'авто', rec }); });
+      [[7, 'Реклама', 8000 + k * 1500, 'таргет в Instagram'], [12, 'Коммунальные услуги', 4200, 'свет, вода'], [18, 'Материалы и канцелярия', 2600, 'тетради, маркеры']]
+        .forEach(([dd, c, sum, m]) => { if (past(at(dd))) expenses.push({ id: id(), d: at(dd), c, s: sum, m, who: 'Алтынай', rec: '' }); });
+    }
+    TEACHERS.forEach((t) => students(cab(t)).forEach((st) => {
+      if (!st.payDate || !st.paid) return;
+      for (let i = 0; i < 5; i++) {
+        const d = addD(st.payDate, -28 * i);
+        if (d < mStart(3)) break;
+        income.push({ d, t, n: st.name, s: i ? st.price : st.paid, k: 'Новый абонемент' });
+      }
+    }));
+    for (let i = 0; i < 14; i++) {
+      const w = addD(ws(), -7 * i);
+      TEACHERS.forEach((t, j) => {
+        const total = 3000 + ((j * 1700 + i * 900) % 6000);
+        zp.push({ w, t, sch: j === 2 || j === 3 ? '% от оплат' : 'За уроки', l: 10 + j, acc: total - 200, tr: 200, corr: 0, total,
+          paid: i >= 1 && !(i === 1 && j === 4) ? addD(w, 6) : '', by: 'Алтынай' });
+      });
+    }
+    const nm = ['Айбек', 'Нурай', 'Эльдар', 'Жибек', 'Сабина', 'Улан', 'Бекзат', 'Айгерим', 'Камила', 'Нуржан'];
+    for (let i = 0; i < 16; i++) moves.push({ d: day(-2 - i * 5), t: TEACHERS[i % TEACHERS.length], n: nm[i % nm.length], e: i % 4 === 3 ? 'Выбыл' : 'Новый ученик', f: 'Группа' });
+    for (let i = 95; i >= 0; i--) days.push({ d: day(-i), st: 58 + Math.round((95 - i) / 6), gr: 50, pa: 4, ind: 8, fr: 2, debt: 12000, sum: 420000 });
+    db.dir = { v: 1, start: mStart(3), cats, expenses, income, zp, moves, days,
+      recurring: [
+        { id: 'r1', c: 'Аренда', s: 60000, day: 1, m: 'аренда офиса', on: true, last: ym0 },
+        { id: 'r2', c: 'ЗП администрации', s: 25000, day: 5, m: 'Билал', on: true, last: Number(day(0).slice(8)) >= 5 ? ym0 : '' },
+        { id: 'r3', c: 'Связь и интернет', s: 1500, day: 10, m: '', on: true, last: Number(day(0).slice(8)) >= 10 ? ym0 : '' }],
+      goals: { [ym0]: { income: 520000, newSt: 10, trials: 30, students: 80 } } };
+    return db.dir;
+  }
+  /** Постоянные расходы, чей день в этом месяце наступил, — в расходы (как dirRecurringApply_ на сервере). */
+  function dirApply(x) {
+    const ym = day(0).slice(0, 7), dd = Number(day(0).slice(8));
+    x.recurring.forEach((q) => {
+      if (!q.on || (q.last || '') >= ym || dd < q.day) return;
+      x.expenses.push({ id: id(), d: ym + '-' + p2(q.day), c: q.c, s: q.s, m: q.m, who: 'авто', rec: q.id });
+      q.last = ym;
+    });
+  }
+  Object.assign(A, {
+    dir: () => {
+      const x = dirDb();
+      dirApply(x);
+      const all = TEACHERS.flatMap((t) => students(cab(t)).map((st) => ({ t, n: st.name, st: st.status, ps: st.payStatus, debt: st.debt, price: st.price, f: st.format, next: st.next })));
+      const load = TEACHERS.map((t, i) => {
+        const g = grid(cab(t));
+        const cnt = (ty) => g.slots.filter((q) => q.type === ty).length;
+        return { t, ind: cnt('Инд'), pair: cnt('Пара'), grFree: cnt('Гр. есть места'), grFull: cnt('Гр. полная'), free: [0, 6, 3, 9, 2, 14][i] || 0 };
+      });
+      const seen = {};
+      TEACHERS.forEach((t, i) => { if (i < 4) seen[t] = day(-i * 4); });
+      return { start: x.start, finUrl: 'https://docs.google.com/spreadsheets/', teachers: TEACHERS, cats: x.cats, income: x.income,
+        expenses: x.expenses, recurring: x.recurring, zp: x.zp, moves: x.moves, days: x.days, goals: x.goals,
+        trials: db.trials.map((t) => ({ date: t.date, teacher: t.teacher, result: t.result, who: t.who })), students: all, load, seen };
+    },
+    dirExpense: (r) => {
+      const x = dirDb();
+      const i = x.expenses.findIndex((e) => e.id === r.id);
+      if (r.id && i < 0) throw new Error('Расход не найден — обновите данные');
+      if (r.del) { x.expenses.splice(i, 1); return { expenses: x.expenses }; }
+      if (!(Number(r.sum) > 0)) throw new Error('Укажите сумму');
+      if (!r.cat) throw new Error('Выберите категорию');
+      if (!x.cats.includes(r.cat)) x.cats.push(r.cat);
+      const e = { id: r.id || id(), d: r.date, c: r.cat, s: Math.round(Number(r.sum)), m: String(r.comment || '').trim(), who: 'Алтынай', rec: '' };
+      if (i >= 0) x.expenses[i] = { ...e, who: x.expenses[i].who, rec: x.expenses[i].rec }; else x.expenses.push(e);
+      return { expenses: x.expenses, cats: x.cats };
+    },
+    dirRecurring: (r) => {
+      const x = dirDb();
+      const i = x.recurring.findIndex((e) => e.id === r.id);
+      if (r.id && i < 0) throw new Error('Постоянный расход не найден — обновите данные');
+      if (r.del) { x.recurring.splice(i, 1); return { recurring: x.recurring }; }
+      if (!(Number(r.sum) > 0)) throw new Error('Укажите сумму');
+      const e = { id: r.id || id(), c: r.cat, s: Math.round(Number(r.sum)), day: Math.min(28, Math.max(1, Math.round(Number(r.day) || 1))),
+        m: String(r.comment || '').trim(), on: r.on !== false };
+      if (i >= 0) x.recurring[i] = { ...x.recurring[i], ...e };
+      else x.recurring.push({ ...e, last: r.now ? '' : day(0).slice(0, 7) });
+      dirApply(x);
+      return { recurring: x.recurring, expenses: x.expenses };
+    },
+    dirGoal: (r) => {
+      const x = dirDb();
+      x.goals[r.month] = { income: Number(r.income) || 0, newSt: Number(r.newSt) || 0, trials: Number(r.trials) || 0, students: Number(r.students) || 0 };
+      return { goals: x.goals };
+    },
+    dirPaid: (r) => {
+      const x = dirDb();
+      const z = x.zp.find((q) => q.w === r.week && q.t === r.teacher);
+      if (!z) throw new Error('Нет строки ЗП за эту неделю — обновите данные');
+      z.paid = r.paid ? day(0) : ''; z.by = r.paid ? 'Алтынай' : '';
+      return { zp: x.zp };
     },
   });
 

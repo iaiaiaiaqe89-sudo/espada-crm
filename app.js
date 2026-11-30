@@ -116,6 +116,7 @@ const ICONS = {
   alert: '<path d="M12 8.5v4.5"/><path d="M12 16.6v.1"/><path d="M10.3 3.9L2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
   wallet: '<rect x="3.5" y="6.5" width="17" height="13" rx="2.6"/><path d="M14.5 13h6"/><path d="M6.5 6.5l8.8-2.7a1.6 1.6 0 0 1 2 1.5v1.2"/>',
   snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/><path d="M9.6 4.6L12 7l2.4-2.4M9.6 19.4L12 17l2.4 2.4"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 16.5v-5M12 16.5V7M17 16.5v-8.5"/>',
   users: '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.5c1-3.2 3.4-5 6.2-5s5.2 1.8 6.2 5"/><path d="M15.2 5.4a3.4 3.4 0 0 1 0 6.3M17.6 14.8c1.7.7 2.9 2.3 3.6 4.7"/>',
 };
 /** Знак «Эспада»: шлем из синусоиды и оси Y (по брендбуку). Цвета задаются темой. */
@@ -385,17 +386,19 @@ function trialVars(x) {
 
 const TAB_ORDER = ['today', 'trials', 'students', 'tasks', 'more'];
 const SIDE_ORDER = ['today', 'trials', 'students', 'tasks', 'more'];
-const TITLES = { today: 'Сегодня', trials: 'Пробные', students: 'Ученики', tasks: 'Задачи', more: 'Ещё' };
-const M_TAB_IC = { students: 'users', trials: 'trial' };
+const TITLES = { dir: 'Директор', today: 'Сегодня', trials: 'Пробные', students: 'Ученики', tasks: 'Задачи', more: 'Ещё' };
+const M_TAB_IC = { students: 'users', trials: 'trial', dir: 'chart' };
 const VIEWS = {
   today: () => viewToday(), tasks: () => viewTasks(), more: () => viewMore(),
   students: () => viewStudents(), trials: () => viewTrials(), // students.js
+  dir: () => viewDir(), // director.js
   // кабинет преподавателя (teacher.js)
   tday: () => tViewDay(), ttrial: () => tViewTrials(), tstud: () => tViewStudents(), tzp: () => tViewZp(), tmore: () => tViewMore(),
 };
 /** Вкладки и заголовки зависят от того, кто открыл приложение: менеджер или преподаватель. */
-const tabList = () => (isTeacher() ? T_TABS : TAB_ORDER);
-const sideList = () => (isTeacher() ? T_TABS : SIDE_ORDER);
+// директору — ещё вкладка «Директор» (director.js), первой
+const tabList = () => (isTeacher() ? T_TABS : isDirector() ? ['dir', ...TAB_ORDER] : TAB_ORDER);
+const sideList = () => (isTeacher() ? T_TABS : isDirector() ? ['dir', ...SIDE_ORDER] : SIDE_ORDER);
 const tabTitle = (v) => (isTeacher() ? T_TITLES : TITLES)[v];
 const tabIcon = (v) => T_TAB_IC[v] || M_TAB_IC[v] || v;
 
@@ -436,7 +439,7 @@ function render(opts = {}) {
   if (!S.d) return;
   const anim = opts.anim && !reduced() ? opts.anim : '';
   const teacher = isTeacher();
-  const mode = (teacher ? 't:' : 'm:') + (S.as || '');
+  const mode = (teacher ? 't:' : 'm:') + (S.as || '') + (isDirector() ? ':dir' : '');
   if (!$('#app .tabbar') || !$('#view') || $('#app').dataset.mode !== mode) {
     $('#app').innerHTML = shell();
     $('#app').dataset.mode = mode;
@@ -450,6 +453,7 @@ function render(opts = {}) {
   else {
     const overdue = openTasks().filter((x) => myTask(x) && x.due && x.due < nowS()).length;
     badges = { today: overdue, trials: trialsNoResult().length, tasks: overdue };
+    if (isDirector() && DR.data) badges.dir = drAlerts().filter((a) => a.lvl === 'red').length;
   }
 
   // каркас: только активный пункт, счётчики и подписи
@@ -470,7 +474,7 @@ function render(opts = {}) {
   const fab = $('.fab');
   if (fab) {
     fab.classList.toggle('fab-off', view === 'more');
-    fab.setAttribute('aria-label', view === 'students' ? 'Новый ученик' : view === 'tasks' ? 'Новая задача' : 'Новый пробный');
+    fab.setAttribute('aria-label', view === 'students' ? 'Новый ученик' : view === 'tasks' ? 'Новая задача' : view === 'dir' ? 'Новый расход' : 'Новый пробный');
   }
   $('.app-body').className = 'app-body view-' + view;
   $('#busy').classList.toggle('spin', S.busy > 0);
@@ -1559,10 +1563,12 @@ const ACT = {
     load();
     if (S.view === 'students') smLoad(true);
     if (S.view === 'trials') arLoad(true);
+    if (S.view === 'dir') drLoad(true);
   },
   fabNew() {
     if (S.view === 'students') openEnroll({ teacher: SM.teacher });
     else if (S.view === 'tasks') openTask();
+    else if (S.view === 'dir') openExpense(null);
     else openBookTrial();
   },
   allTrials() { ACT.tab({ dataset: { v: 'trials' } }); },
@@ -1749,7 +1755,7 @@ const ACT = {
     if (!confirm(CFG.demo ? 'Выйти из демо-режима?'
       : rest.length ? `Выйти из профиля «${profName(profiles().find((p) => p.key === CFG.key) || {})}»? Он пропадёт с этого устройства, откроется «${profName(rest[0])}».`
         : 'Выйти? Понадобится снова открыть персональную ссылку.')) return;
-    lsSet(cacheKey(), null); lsSet('espada-demo', null);
+    lsSet(cacheKey(), null); lsSet(drCacheKey(), null); lsSet('espada-demo', null);
     if (!CFG.demo) dropProfile(CFG.key);
     lsSet('espada-auth', rest.length ? JSON.stringify({ api: rest[0].api, key: rest[0].key }) : null);
     location.hash = ''; location.reload();
@@ -1758,6 +1764,7 @@ const ACT = {
 
 Object.assign(ACT, T_ACT); // действия кабинета преподавателя (teacher.js)
 Object.assign(ACT, ST_ACT); // ученики и архив пробных (students.js)
+Object.assign(ACT, DR_ACT); // панель директора (director.js)
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
