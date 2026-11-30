@@ -335,11 +335,11 @@ function drFinance() {
     return `<div class="dr-week">${head}
       ${rows.map((x) => `<div class="row dr-zp-row">
         <div class="main"><div class="title">${esc(x.t)}</div>
-          <div class="meta">${esc(x.sch || '')}${x.l ? ` · уроков ${x.l}` : ''}${x.tr ? ` · за пробные ${money(x.tr)}` : ''}${x.corr ? ` · корр. ${money(x.corr)}` : ''}</div></div>
+          <div class="meta">${esc(x.sch || '')}${/^вручную/.test(x.sch || '') && x.paid ? ` · выплачено ${esc(ddmm(x.paid))}` : ''}${x.l ? ` · уроков ${x.l}` : ''}${x.tr ? ` · за пробные ${money(x.tr)}` : ''}${x.corr ? ` · корр. ${money(x.corr)}` : ''}</div></div>
         <b class="dr-sum">${money(x.total)}</b>
         ${x.paid
-          ? `<button type="button" class="btn ok dr-paid" data-act="drPaid" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="0" title="Отметил(а): ${esc(x.by)}">${ic('check', 2.6)}${esc(ddmm(x.paid).slice(0, 5))}</button>`
-          : `<button type="button" class="btn ${open ? '' : 'primary'} dr-paid" data-act="drPaid" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="1" ${x.total > 0 ? '' : 'disabled'}>Выплачено</button>`}
+          ? `<button type="button" class="btn ok dr-paid" data-act="drPaid" data-row="${x.row || ''}" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="0" title="Отметил(а): ${esc(x.by)}">${ic('check', 2.6)}${esc(ddmm(x.paid).slice(0, 5))}</button>`
+          : `<button type="button" class="btn ${open ? '' : 'primary'} dr-paid" data-act="drPaid" data-row="${x.row || ''}" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="1" ${x.total > 0 ? '' : 'disabled'}>Выплачено</button>`}
       </div>`).join('')}</div>`;
   }).join('') : emptyState('ЗП за этот месяц пока нет. Прошлые выплаты, которых нет в CRM, внесите кнопкой «+ Выплата»', 'wallet');
   const zp = `<section class="section" id="dr-zp"><div class="section-h"><h2>Зарплаты преподавателей</h2>${m.zpSum ? `<span class="count">${money(m.zpSum)}</span>` : ''}
@@ -568,7 +568,7 @@ function openZpAdd() {
   let w = mondayOf(monthEnd < t ? monthEnd : t);
   if (payday(w) >= t || payday(w) > monthEnd) w = addDays(w, -7);
   openSheet(() => sheetHead('Выплата ЗП') + `
-    <p class="hint" style="margin-top:0">Для недель, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}). Выплата сразу отмечается и записывается в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
+    <p class="hint" style="margin-top:0">Для недель, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}), и для выплат частями — каждая выплата записывается отдельно. Она сразу отмечается и попадает в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
     <div class="field"><span class="lbl">Преподаватель</span><div class="chips">${radios('zt', d.teachers, '')}</div></div>
     <div class="field"><label for="z-week">Неделя — любой её день</label><input class="input" id="z-week" type="date" value="${w}" max="${t}">
       <p class="hint" id="z-wk" style="margin:6px 4px 0"></p></div>
@@ -666,15 +666,24 @@ const DR_ACT = {
   drZpAdd() { openZpAdd(); },
   drPaid(el) {
     const paid = el.dataset.v === '1';
-    const w = el.dataset.w, t = el.dataset.t;
-    const x = DR.data.zp.find((z) => z.w === w && z.t === t);
+    const w = el.dataset.w, t = el.dataset.t, row = Number(el.dataset.row) || 0;
+    const x = DR.data.zp.find((z) => (row ? z.row === row : true) && z.w === w && z.t === t);
     if (!x) return;
-    if (paid) buzz(10);
-    drRun('dirPaid', { week: w, teacher: t, paid }).then(() => {
-      toast(paid ? `${t}: ${money(x.total)} сом — выплачено` : `${t}: отметка о выплате снята`, paid ? {
-        action: 'Отменить', onAction: () => drRun('dirPaid', { week: w, teacher: t, paid: false }).catch(() => {}),
-      } : {});
-    }).catch(() => {});
+    const go = () => {
+      if (paid) buzz(10);
+      drRun('dirPaid', { week: w, teacher: t, row, paid }).then(() => {
+        toast(paid ? `${t}: ${money(x.total)} сом — выплачено` : manual ? `${t}: выплата ${money(x.total)} сом удалена` : `${t}: отметка о выплате снята`, paid ? {
+          action: 'Отменить', onAction: () => drRun('dirPaid', { week: w, teacher: t, row, paid: false }).catch(() => {}),
+        } : {});
+      }).catch(() => {});
+    };
+    // ручная выплата без отметки не существует — снятие её удаляет, поэтому спросим
+    const manual = /^вручную/.test(x.sch || '');
+    if (!paid && manual) {
+      return confirmSheet({ title: 'Удалить выплату?', text: `${esc(t)} · ${money(x.total)} сом · выплачено ${esc(ddmm(x.paid))}. Запись уберётся и из журнала на листе «Зарплаты».`,
+        ok: 'Удалить', onOk: go });
+    }
+    go();
   },
   async drCopy() {
     const text = drReportText(DR.month || curYM());

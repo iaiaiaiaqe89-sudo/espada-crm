@@ -616,6 +616,7 @@ const Demo = (() => {
   Object.assign(A, {
     dir: () => {
       const x = dirDb();
+      x.zp.forEach((q, i) => { if (!q.row) q.row = i + 2; });
       dirApply(x);
       const all = TEACHERS.flatMap((t) => students(cab(t)).map((st) => ({ t, n: st.name, st: st.status, ps: st.payStatus, debt: st.debt, price: st.price, f: st.format, next: st.next })));
       const load = TEACHERS.map((t, i) => {
@@ -661,7 +662,7 @@ const Demo = (() => {
     },
     dirPaid: (r) => {
       const x = dirDb();
-      const z = x.zp.find((q) => q.w === r.week && q.t === r.teacher);
+      const z = x.zp.find((q) => q.row === Number(r.row) && q.w === r.week && q.t === r.teacher) || x.zp.find((q) => q.w === r.week && q.t === r.teacher);
       if (!z) throw new Error('Нет строки ЗП за эту неделю — обновите данные');
       if (!r.paid && /^вручную/.test(z.sch)) { x.zp = x.zp.filter((q) => q !== z); return { zp: x.zp }; }
       z.paid = r.paid ? day(0) : ''; z.by = r.paid ? 'Алтынай' : '';
@@ -672,10 +673,7 @@ const Demo = (() => {
       if (!(Number(r.sum) > 0)) throw new Error('Укажите сумму');
       const d = new Date(r.week + 'T12:00');
       const w = addD(r.week, -((d.getDay() + 6) % 7));
-      const old = x.zp.find((q) => q.w === w && q.t === r.teacher);
-      if (old && old.paid) throw new Error(`${r.teacher}: за эту неделю выплата уже отмечена`);
-      x.zp = x.zp.filter((q) => q !== old);
-      x.zp.push({ w, t: r.teacher, sch: 'вручную' + (r.comment ? ': ' + r.comment : ''), l: 0, acc: 0, tr: 0, corr: 0, total: Math.round(Number(r.sum)), paid: r.paid || day(0), by: 'Алтынай' });
+      x.zp.push({ row: Math.max(1, ...x.zp.map((q) => q.row || 0)) + 1, w, t: r.teacher, sch: 'вручную' + (r.comment ? ': ' + r.comment : ''), l: 0, acc: 0, tr: 0, corr: 0, total: Math.round(Number(r.sum)), paid: r.paid || day(0), by: 'Алтынай' });
       return { zp: x.zp };
     },
   });
