@@ -663,7 +663,19 @@ const Demo = (() => {
       const x = dirDb();
       const z = x.zp.find((q) => q.w === r.week && q.t === r.teacher);
       if (!z) throw new Error('Нет строки ЗП за эту неделю — обновите данные');
+      if (!r.paid && /^вручную/.test(z.sch)) { x.zp = x.zp.filter((q) => q !== z); return { zp: x.zp }; }
       z.paid = r.paid ? day(0) : ''; z.by = r.paid ? 'Алтынай' : '';
+      return { zp: x.zp };
+    },
+    dirZpAdd: (r) => {
+      const x = dirDb();
+      if (!(Number(r.sum) > 0)) throw new Error('Укажите сумму');
+      const d = new Date(r.week + 'T12:00');
+      const w = addD(r.week, -((d.getDay() + 6) % 7));
+      const old = x.zp.find((q) => q.w === w && q.t === r.teacher);
+      if (old && old.paid) throw new Error(`${r.teacher}: за эту неделю выплата уже отмечена`);
+      x.zp = x.zp.filter((q) => q !== old);
+      x.zp.push({ w, t: r.teacher, sch: 'вручную' + (r.comment ? ': ' + r.comment : ''), l: 0, acc: 0, tr: 0, corr: 0, total: Math.round(Number(r.sum)), paid: r.paid || day(0), by: 'Алтынай' });
       return { zp: x.zp };
     },
   });

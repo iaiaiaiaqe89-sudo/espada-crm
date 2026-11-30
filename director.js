@@ -341,8 +341,9 @@ function drFinance() {
           ? `<button type="button" class="btn ok dr-paid" data-act="drPaid" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="0" title="Отметил(а): ${esc(x.by)}">${ic('check', 2.6)}${esc(ddmm(x.paid).slice(0, 5))}</button>`
           : `<button type="button" class="btn ${open ? '' : 'primary'} dr-paid" data-act="drPaid" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="1" ${x.total > 0 ? '' : 'disabled'}>Выплачено</button>`}
       </div>`).join('')}</div>`;
-  }).join('') : emptyState(m.phase === 'before' ? 'ЗП в CRM учитывается с начала учёта' : 'ЗП за этот месяц пока нет', 'wallet');
-  const zp = `<section class="section" id="dr-zp"><div class="section-h"><h2>Зарплаты преподавателей</h2>${m.zpSum ? `<span class="count">${money(m.zpSum)}</span>` : ''}</div>
+  }).join('') : emptyState('ЗП за этот месяц пока нет. Прошлые выплаты, которых нет в CRM, внесите кнопкой «+ Выплата»', 'wallet');
+  const zp = `<section class="section" id="dr-zp"><div class="section-h"><h2>Зарплаты преподавателей</h2>${m.zpSum ? `<span class="count">${money(m.zpSum)}</span>` : ''}
+      <button type="button" class="link-btn" data-act="drZpAdd">${ic('plus', 2.4)}Выплата</button></div>
     <div class="list">${zpBody}</div></section>`;
 
   const recRows = d.recurring.map((x) => `<div class="row tap ${x.on ? '' : 'done'}" data-act="drRec" data-id="${esc(x.id)}">
@@ -555,6 +556,54 @@ function openGoals(ym) {
   });
 }
 
+/** Понедельник недели, в которую попадает дата. */
+const mondayOf = (ds) => addDays(ds, -((parseD(ds).getDay() + 6) % 7));
+
+/** Выплата ЗП за прошлую неделю, которой нет в CRM: сразу отмечена «выплачено» и попадает в журнал «Зарплат». */
+function openZpAdd() {
+  const d = DR.data;
+  const t = todayS();
+  // по умолчанию — последняя неделя выбранного месяца, которая уже закончилась
+  const monthEnd = addDays(shiftYM(DR.month || curYM(), 1) + '-01', -1);
+  let w = mondayOf(monthEnd < t ? monthEnd : t);
+  if (payday(w) >= t || payday(w) > monthEnd) w = addDays(w, -7);
+  openSheet(() => sheetHead('Выплата ЗП') + `
+    <p class="hint" style="margin-top:0">Для недель, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}). Выплата сразу отмечается и записывается в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
+    <div class="field"><span class="lbl">Преподаватель</span><div class="chips">${radios('zt', d.teachers, '')}</div></div>
+    <div class="field"><label for="z-week">Неделя — любой её день</label><input class="input" id="z-week" type="date" value="${w}" max="${t}">
+      <p class="hint" id="z-wk" style="margin:6px 4px 0"></p></div>
+    <div class="field"><label for="z-sum">Сумма, сом</label><input class="input" id="z-sum" type="number" inputmode="numeric" placeholder="0"></div>
+    <div class="field"><label for="z-paid">Когда выплатили</label><input class="input" id="z-paid" type="date" value="${payday(w) < t ? payday(w) : t}" max="${t}"></div>
+    <div class="field"><label for="z-com">Комментарий</label><input class="input" id="z-com" placeholder="Например: с заменой 2 уроков" autocomplete="off"></div>
+    <div class="sheet-foot"><button class="btn primary lg" id="z-save">Записать выплату</button></div>`, {
+    after: (sh) => {
+      const p = sh.panel;
+      const wk = () => {
+        const v = $('#z-week', p).value;
+        $('#z-wk', p).textContent = v ? `Неделя ${ddmm(mondayOf(v))} — ${ddmm(payday(mondayOf(v)))} (ЗП — в расходы ${monthTitle(payday(mondayOf(v)).slice(0, 7)).toLowerCase()})` : '';
+      };
+      $('#z-week', p).addEventListener('input', wk);
+      wk();
+      $('#z-save', p).onclick = async () => {
+        const tc = $('input[name=zt]:checked', p);
+        const sum = Number($('#z-sum', p).value);
+        if (!tc) return toast('Выберите преподавателя', { err: true });
+        if (!(sum > 0)) return toast('Укажите сумму', { err: true });
+        if (!$('#z-week', p).value) return toast('Укажите неделю', { err: true });
+        const b = $('#z-save', p);
+        b.disabled = true; b.textContent = 'Записываю…';
+        try {
+          await drRun('dirZpAdd', { teacher: tc.value, week: $('#z-week', p).value, sum, paid: $('#z-paid', p).value, comment: $('#z-com', p).value });
+          const ym = payday(mondayOf($('#z-week', p).value)).slice(0, 7);
+          if (DR.month !== ym) { DR.month = ym; render(); }
+          sh.close();
+          toast(`${tc.value}: ${money(sum)} сом — выплата записана`);
+        } catch { b.disabled = false; b.textContent = 'Записать выплату'; }
+      };
+    },
+  });
+}
+
 /* ---------- Отчёт и выгрузка ---------- */
 
 function drReportText(ym) {
@@ -614,6 +663,7 @@ const DR_ACT = {
   drNewRec() { openRecurring(null); },
   drRec(el) { const x = DR.data.recurring.find((e) => e.id === el.dataset.id); if (x) openRecurring(x); },
   drGoals() { openGoals(DR.month || curYM()); },
+  drZpAdd() { openZpAdd(); },
   drPaid(el) {
     const paid = el.dataset.v === '1';
     const w = el.dataset.w, t = el.dataset.t;
