@@ -477,11 +477,12 @@ function openExpense(x) {
         if (!cat) return toast('Выберите статью расхода', { err: true });
         const b = $('#e-save', p);
         b.disabled = true; b.textContent = 'Сохраняю…';
+        bgSave(sh);
         try {
           await drRun('dirExpense', { id: x ? x.id : '', sum, cat, date: $('#e-date', p).value, comment: $('#e-com', p).value });
           sh.close();
           toast(x ? 'Расход изменён' : `Расход ${money(sum)} сом записан`);
-        } catch { b.disabled = false; b.textContent = 'Сохранить'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить'; }
       };
       const del = $('#e-del', p);
       if (del) del.onclick = () => confirmSheet({ title: 'Удалить расход?', text: `${esc(x.c)} · ${money(x.s)} сом · ${esc(ddmm(x.d))}`, ok: 'Удалить',
@@ -516,12 +517,13 @@ function openRecurring(x) {
         if (!(sum > 0)) return toast('Укажите сумму', { err: true });
         const b = $('#r-save', p);
         b.disabled = true; b.textContent = 'Сохраняю…';
+        bgSave(sh);
         try {
           await drRun('dirRecurring', { id: x ? x.id : '', cat, sum, day: $('#r-day', p).value, comment: $('#r-com', p).value,
             on: x ? $('#r-on', p).checked : true, now: x ? false : $('#r-now', p).checked });
           sh.close();
           toast('Постоянный расход сохранён');
-        } catch { b.disabled = false; b.textContent = 'Сохранить'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить'; }
       };
       const del = $('#r-del', p);
       if (del) del.onclick = () => confirmSheet({ title: 'Удалить постоянный расход?', text: `${esc(x.c)} · ${money(x.s)} сом в месяц. Уже записанные расходы останутся.`, ok: 'Удалить',
@@ -546,11 +548,12 @@ function openGoals(ym) {
       $('#g-save', p).onclick = async () => {
         const b = $('#g-save', p);
         b.disabled = true; b.textContent = 'Сохраняю…';
+        bgSave(sh);
         try {
           await drRun('dirGoal', { month: ym, income: $('#g-inc', p).value, newSt: $('#g-new', p).value, trials: $('#g-tr', p).value, students: $('#g-st', p).value });
           sh.close();
           toast('Цели сохранены');
-        } catch { b.disabled = false; b.textContent = 'Сохранить цели'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить цели'; }
       };
     },
   });
@@ -592,13 +595,14 @@ function openZpAdd() {
         if (!$('#z-week', p).value) return toast('Укажите неделю', { err: true });
         const b = $('#z-save', p);
         b.disabled = true; b.textContent = 'Записываю…';
+        bgSave(sh, 'Записываю выплату…');
         try {
           await drRun('dirZpAdd', { teacher: tc.value, week: $('#z-week', p).value, sum, paid: $('#z-paid', p).value, comment: $('#z-com', p).value });
           const ym = payday(mondayOf($('#z-week', p).value)).slice(0, 7);
           if (DR.month !== ym) { DR.month = ym; render(); }
           sh.close();
           toast(`${tc.value}: ${money(sum)} сом — выплата записана`);
-        } catch { b.disabled = false; b.textContent = 'Записать выплату'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Записать выплату'; }
       };
     },
   });

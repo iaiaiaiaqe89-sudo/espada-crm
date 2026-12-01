@@ -212,6 +212,24 @@ const Demo = (() => {
       }
       return { date: r.date, dayOff: false, slots };
     },
+    grids: () => {
+      const grids = {};
+      TEACHERS.forEach((t) => {
+        const v = Array.from({ length: 24 }, () => Array(13).fill(''));
+        v[0][0] = 'Часы';
+        for (let dow = 1; dow <= 6; dow++) {
+          const col = 1 + (dow - 1) * 2;
+          v[0][col] = '15:00'; v[0][col + 1] = '20:00';
+          A.slots({ teacher: t, date: '2026-12-' + String(6 + dow).padStart(2, '0') }).slots.forEach((s, i) => {
+            if (s.status === 'off') return;
+            v[1 + 2 * i][col] = s.status === 'free' ? 'Свободно' : s.type;
+            v[1 + 2 * i][col + 1] = s.who;
+          });
+        }
+        grids[t] = v;
+      });
+      return { grids, trials: db.trials };
+    },
     checkPhone: (r) => {
       const p = norm(r.phone);
       if (p.length < 9) return { students: [], trials: [] };
@@ -689,7 +707,7 @@ const Demo = (() => {
           save();
           res(JSON.parse(JSON.stringify(out)));
         } catch (e) { rej(e); }
-      }, action === 'slots' ? 350 : 220));
+      }, (action === 'slots' ? 350 : 220) + (Number(localStorage.getItem('espada-demo-delay')) || 0)));
     },
     reset() { db = seed(); save(); },
   };

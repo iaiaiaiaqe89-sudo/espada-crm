@@ -202,9 +202,31 @@ const CFG = (() => {
   return { api, key, demo: lsGet('espada-demo') === '1' };
 })();
 
+/** Действия, которые только читают. Остальные — правки: пока они идут, фоновое обновление не затирает экран. */
+const READS = new Set(['bootstrap', 'tBootstrap', 'slots', 'grids', 'checkPhone', 'studentInfo', 'students', 'trialArchive', 'tCard', 'dir', 'baseMeta']);
+let writes = 0, wroteAt = 0;
+
+/* ---------- Скорость: последние запросы (Ещё → Скорость) ---------- */
+const SPEED_KEY = 'espada-speed';
+function speedLog() { try { const l = JSON.parse(lsGet(SPEED_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+function speedAdd(e) {
+  const l = speedLog();
+  l.push(e);
+  lsSet(SPEED_KEY, JSON.stringify(l.slice(-60)));
+}
+
 async function call(action, payload = {}) {
-  if (CFG.demo) return Demo.call(action, payload);
+  const w = !READS.has(action);
+  if (w) writes++;
+  try {
+    return CFG.demo ? await Demo.call(action, payload) : await callRaw(action, payload);
+  } finally {
+    if (w) { writes--; wroteAt = Date.now(); }
+  }
+}
+async function callRaw(action, payload) {
   let res;
+  const t0 = performance.now();
   try {
     res = await fetch(CFG.api, { method: 'POST', body: JSON.stringify({ ...payload, action, token: CFG.key }) });
   } catch {
@@ -212,6 +234,7 @@ async function call(action, payload = {}) {
   }
   if (!res.ok) throw new Error(`Сервер ответил ошибкой (${res.status})`);
   const j = await res.json();
+  speedAdd({ a: action, at: Date.now(), rt: Math.round(performance.now() - t0), ms: j.ms, lock: j.lock, open: j.open, ok: !!j.ok });
   if (!j.ok) {
     if (j.error === 'AUTH') { lsSet('espada-auth', null); dropProfile(CFG.key); throw new Error('Ссылка недействительна. Откройте свою персональную ссылку ещё раз.'); }
     if (/^Неизвестное действие/.test(j.error)) throw new Error('Сервер ещё старой версии: в Apps Script обновите код и выпустите новую версию развёртывания');
@@ -264,9 +287,12 @@ function merge(r) {
 async function load(silent) {
   S.busy++; updBusy();
   const as = S.as;
+  const t0 = Date.now();
   try {
     const d = as ? await call('tBootstrap', { as }) : await call('bootstrap');
     if (S.as !== as) return; // пока грузилось, менеджер открыл или закрыл кабинет преподавателя
+    // пока данные шли, в фоне сохранялась правка — они могут быть до неё; берём свежие чуть позже
+    if (S.d && (writes || wroteAt > t0)) { reloadSoon(); return; }
     const first = !S.d;
     S.d = d;
     S.loadedAt = Date.now();
@@ -285,6 +311,12 @@ async function load(silent) {
   }
 }
 
+let reloadTimer = 0;
+function reloadSoon() {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => { if (writes) reloadSoon(); else load(true); }, 1500);
+}
+
 /** Изменение на сервере с мгновенным откликом в интерфейсе. */
 async function run(action, payload, optimistic) {
   const snap = optimistic ? JSON.stringify(S.d) : null;
@@ -293,7 +325,7 @@ async function run(action, payload, optimistic) {
   try {
     const r = await call(action, payload);
     merge(r);
-    if (['enroll', 'recordPayment', 'undoPayment', 'setTrialResult', 'deleteTrial', 'bookTrial', 'editTrial'].includes(action)) stDirty();
+    if (['enroll', 'recordPayment', 'undoPayment', 'setTrialResult', 'deleteTrial', 'bookTrial', 'editTrial'].includes(action)) { stDirty(); gridsStale(); }
     return r;
   } catch (e) {
     if (snap) { S.d = JSON.parse(snap); render(); rerenderSheets(); }
@@ -1004,10 +1036,45 @@ function viewMore() {
   <p class="hint">Шаблоны сообщений WhatsApp и время напоминаний меняются на листе «CRM Настройки» в таблице «Расписание».</p></section>
 
   <section class="section"><div class="menu">
+    ${speedButton()}
     <button data-act="refresh">${ic('refresh')}<span>Обновить данные</span><small>${S.loadedAt ? 'обновлено ' + ago(dtStr(new Date(S.loadedAt))) + (ago(dtStr(new Date(S.loadedAt))) === 'только что' ? '' : ' назад') : ''}</small></button>
     ${CFG.demo ? `<button data-act="demoReset">${ic('refresh')}<span>Сбросить демо-данные</span></button>` : ''}
     <button data-act="logout" style="color:var(--red)">${ic('x')}<span>${CFG.demo ? 'Выйти из демо' : 'Выйти'}</span></button>
   </div></section></div></div>`;
+}
+
+/* ---------- Скорость сервера ---------- */
+const SPEED_NAMES = {
+  bootstrap: 'Обновление', tBootstrap: 'Обновление кабинета', grids: 'Часы для записи', slots: 'Часы на день', bookTrial: 'Запись на пробный',
+  editTrial: 'Изменение пробного', setTrialResult: 'Итог пробного', deleteTrial: 'Удаление пробного', enroll: 'Ученик в Базу',
+  recordPayment: 'Оплата', undoPayment: 'Отмена оплаты', saveTask: 'Задача', setTaskDone: 'Задача выполнена', dismiss: 'Скрыть напоминание',
+  students: 'Список учеников', tCard: 'Карточка ученика', studentInfo: 'Данные ученика', checkPhone: 'Проверка телефона',
+  tResult: 'Итог пробного', tStudent: 'Ученик', tPay: 'Оплата', tFreeze: 'Заморозка', tSlot: 'Часы', tCorr: 'Корректировка ЗП',
+  tMsg: 'Сообщение', tNote: 'Отзыв', dir: 'Панель директора', dirExpense: 'Расход', dirRecurring: 'Постоянный расход',
+  dirGoal: 'Цели', dirPaid: 'Выплата ЗП', dirZpAdd: 'Выплата ЗП', trialArchive: 'Архив пробных',
+};
+const fmtSec = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' с';
+const median = (a) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+const speedWhen = (t) => { const d = new Date(t); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+function speedButton() {
+  const l = speedLog().filter((e) => e.ok);
+  const note = l.length ? 'обычно ' + fmtSec(median(l.slice(-20).map((e) => e.rt))) : 'пока нет замеров';
+  return `<button data-act="speed">${ic('chart')}<span>Скорость сервера</span><small>${note}</small></button>`;
+}
+function openSpeed() {
+  openSheet(() => {
+    const l = speedLog().slice().reverse();
+    const ok = l.filter((e) => e.ok && e.ms != null);
+    const rt = median(ok.map((e) => e.rt)), srv = median(ok.map((e) => e.ms));
+    return sheetHead('Скорость сервера') + (l.length ? `
+      <p class="hint" style="margin-top:0">Последние ${l.length} ${plural(l.length, ['запрос', 'запроса', 'запросов'])} с этого устройства.
+        Обычно ответ приходит за <b>${fmtSec(rt)}</b>, из них сервер работает ${fmtSec(srv)}, остальное — дорога до Google и обратно.</p>
+      <div class="list">${l.map((e) => `<div class="row"><div class="main">
+        <div class="title">${esc(SPEED_NAMES[e.a] || e.a)}${e.ok ? '' : ' · ошибка'}</div>
+        <div class="meta">${speedWhen(e.at)} · сервер ${e.ms != null ? fmtSec(e.ms) : '—'}${e.lock > 300 ? ' · ждал очереди ' + fmtSec(e.lock) : ''}${e.open > 0 ? ' · открытие таблиц ' + fmtSec(e.open) : ''}</div>
+      </div><b style="white-space:nowrap">${fmtSec(e.rt)}</b></div>`).join('')}</div>`
+      : '<p class="hint">Замеров пока нет — они появятся после первых действий в приложении.</p>');
+  });
 }
 
 /* ============================== Листы (модальные окна) ============================== */
@@ -1035,7 +1102,11 @@ function openSheet(build, opts = {}) {
 }
 function closeSheet(sh) {
   const i = stack.indexOf(sh);
-  if (i < 0) return;
+  if (i < 0) {
+    // окно уже уехало, пока сохранялось в фоне, — теперь убираем его совсем
+    if (sh.bg) { sh.bg.hide(); sh.bg = null; sh.wrap.remove(); if (sh.onClose) sh.onClose(); }
+    return;
+  }
   stack.splice(i, 1);
   sh.panel.style.animation = '';
   sh.wrap.classList.add('closing');
@@ -1044,6 +1115,32 @@ function closeSheet(sh) {
   if (!stack.length) document.body.style.overflow = '';
   if (sh.onClose) sh.onClose();
 }
+/**
+ * Сохранение в фоне: окно уезжает сразу, внизу «Сохраняю…», работать можно дальше.
+ * Успех — обработчик сам вызывает sh.close(). Ошибка — bgBack(sh) возвращает окно со всем введённым.
+ */
+function bgSave(sh, msg) {
+  const i = stack.indexOf(sh);
+  if (i < 0) return;
+  stack.splice(i, 1);
+  sh.bg = toast(msg || 'Сохраняю…', { pending: true });
+  sh.panel.style.animation = '';
+  sh.wrap.classList.add('closing');
+  sh.panel.classList.add('closing');
+  setTimeout(() => { if (sh.bg) sh.wrap.style.display = 'none'; }, reduced() ? 0 : 270);
+  if (!stack.length) document.body.style.overflow = '';
+}
+function bgBack(sh) {
+  if (!sh || !sh.bg) return;
+  sh.bg.hide(); sh.bg = null;
+  sh.wrap.style.display = '';
+  sh.wrap.classList.remove('closing');
+  sh.panel.classList.remove('closing');
+  $('#sheets').appendChild(sh.wrap); // поверх остальных, с анимацией появления
+  stack.push(sh);
+  document.body.style.overflow = 'hidden';
+}
+
 /** Нижнее окно можно смахнуть вниз пальцем, как в iOS. */
 function dragToClose(sh) {
   const p = sh.panel, bd = $('.sheet-backdrop', sh.wrap);
@@ -1124,7 +1221,52 @@ function radios(name, values, cur, cls = '') {
   }).join('');
 }
 
+/* ---------- Часы преподавателей для записи на пробный: один запрос на всех ---------- */
+const GR = { at: 0, g: null, trials: null, p: null, old: false };
+/** Сетки всех преподавателей. null — сервер старой версии или нет связи: тогда по одному дню, как раньше. */
+function loadGrids(force) {
+  if (GR.old) return Promise.resolve(null);
+  if (!force && GR.g && Date.now() - GR.at < 120000) return Promise.resolve(GR.g);
+  if (!GR.p) {
+    GR.p = call('grids')
+      .then((r) => { GR.g = r.grids || null; GR.trials = r.trials || null; GR.at = Date.now(); return GR.g; })
+      .catch((e) => { if (/старой версии/.test(e.message)) GR.old = true; return null; })
+      .finally(() => { GR.p = null; });
+  }
+  return GR.p;
+}
+const gridsStale = () => { GR.at = 0; };
+/** Свободные часы на дату — так же, как считает сервер (apiSlots_), но прямо в телефоне. */
+function slotsFrom(vals, teacher, date) {
+  const dow = parseD(date).getDay(); // 0 — воскресенье
+  if (dow === 0) return { date, dayOff: true, slots: [] };
+  const cell = (r, c) => String(((vals || [])[r] || [])[c] ?? '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
+  const col = 1 + (dow - 1) * 2;
+  const from = cell(0, col), to = cell(0, col + 1);
+  const dayOff = from === 'выходной';
+  const fromH = from && !dayOff ? parseInt(from, 10) : 9;
+  const toH = to ? parseInt(to, 10) : 21;
+  const trials = (GR.trials || S.d.trials || []).filter((t) => t.teacher === teacher && t.date === date && t.result !== 'Перенос');
+  const slots = [];
+  for (let h = 9; h <= 20; h++) {
+    const r = 1 + 2 * (h - 9);
+    const type = cell(r, col), who = cell(r, col + 1);
+    const time = String(h).padStart(2, '0') + ':00';
+    let status;
+    if (dayOff || h < fromH || h >= toH || type === 'Не работает') status = 'off';
+    else if (!type || type === 'Свободно') status = who ? 'group' : 'free';
+    else if (type === 'Гр. есть места') status = 'group';
+    else status = 'busy';
+    slots.push({
+      time, status, type, who,
+      trials: trials.filter((t) => t.time === time).map((t) => (t.name || 'без имени') + (t.grade ? ' (' + t.grade + ')' : '')),
+    });
+  }
+  return { date, dayOff, slots };
+}
+
 function openBookTrial(opts = {}) {
+  loadGrids(); // пока вводят телефон и имя, часы уже грузятся
   const isEdit = !!opts.edit;
   const tr = opts.edit || opts.reschedule || opts.prefill || null;
   const t = todayS();
@@ -1204,12 +1346,23 @@ function openBookTrial(opts = {}) {
         upd();
         if (!st.teacher) { box.innerHTML = '<div class="hint" style="margin:0 4px">Сначала выберите преподавателя</div>'; return; }
         const k = st.teacher + '|' + st.date;
-        if (!S.slots[k] || Date.now() - S.slots[k].at > 120000) {
-          box.innerHTML = '<div class="hint loading-hint"><span class="spinner" aria-hidden="true"></span>Загружаю расписание…</div>';
-          try { S.slots[k] = { at: Date.now(), r: await call('slots', { teacher: st.teacher, date: st.date }) }; } catch (e) { box.innerHTML = `<div class="warnbox errbox">${esc(e.message)}</div>`; return; }
+        const loading = () => { box.innerHTML = '<div class="hint loading-hint"><span class="spinner" aria-hidden="true"></span>Загружаю расписание…</div>'; };
+        let r = null;
+        if (GR.g && GR.g[st.teacher] && Date.now() - GR.at < 120000) r = slotsFrom(GR.g[st.teacher], st.teacher, st.date);
+        else if (!GR.old) {
+          loading();
+          const g = await loadGrids();
           if (k !== st.teacher + '|' + st.date) return;
+          if (g && g[st.teacher]) r = slotsFrom(g[st.teacher], st.teacher, st.date);
         }
-        const r = S.slots[k].r;
+        if (!r) {
+          if (!S.slots[k] || Date.now() - S.slots[k].at > 120000) {
+            loading();
+            try { S.slots[k] = { at: Date.now(), r: await call('slots', { teacher: st.teacher, date: st.date }) }; } catch (e) { box.innerHTML = `<div class="warnbox errbox">${esc(e.message)}</div>`; return; }
+            if (k !== st.teacher + '|' + st.date) return;
+          }
+          r = S.slots[k].r;
+        }
         if (r.dayOff || !r.slots.some((s) => s.status !== 'off' || (isEdit && s.time === st.time))) {
           box.innerHTML = '<div class="warnbox">В этот день преподаватель не работает</div>'; return;
         }
@@ -1248,6 +1401,7 @@ function openBookTrial(opts = {}) {
         if (!ph && !nm) { toast('Укажите телефон или имя ребёнка', { err: true }); phone.focus(); return; }
         const b = $('#bookBtn', p);
         b.disabled = true; b.textContent = 'Записываю в таблицу…';
+        bgSave(sh, isEdit ? 'Сохраняю пробный…' : 'Записываю на пробный…');
         try {
           const comment = $('#f-tc', p).value.trim();
           if (isEdit) {
@@ -1258,6 +1412,7 @@ function openBookTrial(opts = {}) {
             });
             delete S.slots[tr.teacher + '|' + tr.date];
             delete S.slots[st.teacher + '|' + st.date];
+            gridsStale();
             sh.close();
             toast('Пробный обновлён');
           } else {
@@ -1268,6 +1423,7 @@ function openBookTrial(opts = {}) {
             });
             if (opts.reschedule) delete S.slots[opts.reschedule.teacher + '|' + opts.reschedule.date];
             delete S.slots[st.teacher + '|' + st.date];
+            gridsStale();
             sh.close();
             const saved = (r && r.trials && r.trials[r.trials.length - 1]) || { name: nm, phone: ph, date: st.date, time: st.time, teacher: st.teacher, format: st.format };
             const text = tpl('напоминание о пробном', trialVars(saved));
@@ -1275,7 +1431,7 @@ function openBookTrial(opts = {}) {
             const msg = opts.reschedule ? 'Пробный перенесён' : 'Записан на пробный и добавлен в «Пробные»';
             toast(msg, wa ? { action: 'Отправить в WhatsApp', onAction: () => window.open(wa, '_blank') } : {});
           }
-        } catch { upd(); }
+        } catch { bgBack(sh); upd(); }
       };
       drawSlots(isEdit);
     },
@@ -1349,16 +1505,18 @@ function openEnroll(src) {
         };
         const b = $('button[type=submit]', f);
         b.disabled = true; b.textContent = 'Записываю в Базу…';
+        bgSave(sh, 'Добавляю в Базу…');
         try {
           const r = await run('enroll', { trialRow: tr ? tr.row : '', taskId: src.taskId || '', student, force: !!force });
           if (r.duplicate) {
+            bgBack(sh);
             b.disabled = false; b.textContent = 'Добавить в Базу';
             if (confirm(`У преподавателя ${r.duplicate.teacher} уже есть «${r.duplicate.name}» (строка ${r.duplicate.row}). Это другой ученик? Добавить всё равно?`)) send(true);
             return;
           }
           sh.close();
           toast(`Добавлен в Базу: ${r.enrolled.teacher}, строка ${r.enrolled.row}`);
-        } catch { b.disabled = false; b.textContent = 'Добавить в Базу'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Добавить в Базу'; }
       };
       f.onsubmit = (e) => { e.preventDefault(); send(false); };
     },
@@ -1419,6 +1577,7 @@ function openPayment(p) {
         const b = $('#payBtn', pnl);
         const mode = $('input[name=mode]:checked', pnl).value;
         b.disabled = true; b.textContent = 'Записываю…';
+        bgSave(sh, 'Записываю оплату…');
         try {
           const r = await run('recordPayment', { teacher: p.teacher, name: p.name, phone: p.phone, status: p.status, nextDate: p.nextDate,
             row: i.row, mode, amount: amount.value, date: $('#p-date', pnl).value, key: p.key });
@@ -1429,7 +1588,7 @@ function openPayment(p) {
               .then(() => { toast('Оплата отменена'); setTimeout(() => load(true), 3000); }).catch(() => {}),
           });
           setTimeout(() => load(true), 4000);
-        } catch { b.disabled = false; b.textContent = 'Записать оплату в Базу'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Записать оплату в Базу'; }
       };
     },
   });
@@ -1532,7 +1691,8 @@ function openTask(taskId, trialRow) {
         }
         const b = $('#saveTask', p);
         b.disabled = true;
-        try { await run('saveTask', { task }); sh.close(); toast(t ? 'Сохранено' : 'Задача создана'); } catch { b.disabled = false; }
+        bgSave(sh);
+        try { await run('saveTask', { task }); sh.close(); toast(t ? 'Сохранено' : 'Задача создана'); } catch { bgBack(sh); b.disabled = false; }
       };
     },
   });
@@ -1559,6 +1719,7 @@ const ACT = {
     render({ anim: dir });
     flash($('.tab.on svg'), 'pop');
   },
+  speed() { openSpeed(); },
   refresh() {
     load();
     if (S.view === 'students') smLoad(true);
@@ -1798,11 +1959,12 @@ document.addEventListener('keydown', (e) => {
 
 function toast(msg, o = {}) {
   const box = $('#toast');
-  while (box.children.length >= 3) box.firstElementChild.remove();
+  while (box.children.length >= 3) { const old = box.querySelector(':scope > .toast:not(.pending)'); if (!old) break; old.remove(); }
   const el = document.createElement('div');
-  el.className = 'toast' + (o.err ? ' err' : '');
+  el.className = 'toast' + (o.err ? ' err' : '') + (o.pending ? ' pending' : '');
   el.setAttribute('role', o.err ? 'alert' : 'status');
-  el.innerHTML = `<i class="t-ic">${ic(o.err ? 'alert' : 'check', 2.4)}</i><span>${esc(msg)}</span>${o.action ? `<button type="button">${esc(o.action)}</button>` : ''}`;
+  const icon = o.pending ? '<span class="spinner" aria-hidden="true"></span>' : ic(o.err ? 'alert' : 'check', 2.4);
+  el.innerHTML = `<i class="t-ic">${icon}</i><span>${esc(msg)}</span>${o.action ? `<button type="button">${esc(o.action)}</button>` : ''}`;
   let gone = false;
   const hide = () => {
     if (gone) return;
@@ -1811,9 +1973,10 @@ function toast(msg, o = {}) {
     setTimeout(() => el.remove(), reduced() ? 0 : 240);
   };
   if (o.action) $('button', el).onclick = (e) => { e.stopPropagation(); hide(); o.onAction(); };
-  el.addEventListener('click', hide);
+  if (!o.pending) el.addEventListener('click', hide);
   box.appendChild(el);
-  setTimeout(hide, o.action ? 7000 : o.err ? 5000 : 2600);
+  if (!o.pending) setTimeout(hide, o.action ? 7000 : o.err ? 5000 : 2600);
+  return { hide };
 }
 
 /* ============================== Запуск ============================== */
@@ -1838,5 +2001,7 @@ function boot() {
     if (document.visibilityState === 'visible') checkUpdate();
   });
   setInterval(() => { if (document.visibilityState === 'visible') load(true); }, 5 * 60000);
+  // правка ещё уходит на сервер — предупредить перед закрытием вкладки
+  addEventListener('beforeunload', (e) => { if (writes) { e.preventDefault(); e.returnValue = ''; } });
 }
 boot();

@@ -328,6 +328,7 @@ function tViewMore() {
     ${APP_VERSION ? `<p class="hint">Версия приложения: ${esc(APP_VERSION)}</p>` : ''}</section>
 
   <section class="section"><div class="menu">
+    ${speedButton()}
     <button data-act="refresh">${ic('refresh')}<span>Обновить данные</span></button>
     ${d.preview ? `<button data-act="exitCab">${ic('board')}<span>Вернуться в CRM</span></button>`
       : `<button data-act="logout" style="color:var(--red)">${ic('x')}<span>Выйти</span></button>`}
@@ -395,16 +396,18 @@ function tOpenForm(s) {
         const student = { ...(s ? tPayload(s) : {}), ...x, name: x.name.trim(), grade: x.grade.trim(), comment: x.comment.trim() };
         const b = $('button[type=submit]', f);
         b.disabled = true; b.textContent = 'Записываю в Базу…';
+        bgSave(sh, s ? 'Сохраняю…' : 'Добавляю в Базу…');
         try {
           const r = await ctx.run('tStudent', { student, force: !!force });
           if (r.duplicate) {
+            bgBack(sh);
             b.disabled = false; b.textContent = s ? 'Сохранить' : 'Добавить в Базу';
             if (confirm(`У вас уже есть «${student.name}». Это другой ученик? Добавить всё равно?`)) send(true);
             return;
           }
           sh.close();
           toast(s ? 'Сохранено в Базе' : `${student.name} — теперь в Базе`);
-        } catch { b.disabled = false; b.textContent = s ? 'Сохранить' : 'Добавить в Базу'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = s ? 'Сохранить' : 'Добавить в Базу'; }
       };
       f.onsubmit = (e) => { e.preventDefault(); send(false); };
     },
@@ -445,6 +448,7 @@ function tOpenPay(s) {
         const mode = $('input[name=mode]:checked', p).value;
         if (!(Number(amount.value) > 0)) return toast('Укажите сумму', { err: true });
         b.disabled = true; b.textContent = 'Записываю…';
+        bgSave(sh, 'Записываю оплату…');
         try {
           const r = await ctx.run('tPay', { name: s.name, row: s.row, mode, amount: amount.value, date: $('#tp-date', p).value });
           sh.close();
@@ -452,7 +456,7 @@ function tOpenPay(s) {
             action: 'Отменить',
             onAction: () => ctx.run('tUndoPay', { id: r.payment.id }).then(() => toast('Оплата отменена')).catch(() => {}),
           });
-        } catch { b.disabled = false; b.textContent = 'Записать оплату'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Записать оплату'; }
       };
     },
   });
@@ -485,11 +489,12 @@ function tOpenCorr() {
         const v = val(), comment = $('#tc-note', p).value.trim();
         if (v && !comment) return toast('Напишите, за что корректировка', { err: true });
         b.disabled = true; b.textContent = 'Сохраняю…';
+        bgSave(sh);
         try {
           await tRun('tCorr', { amount: v, comment: v ? comment : '', was });
           sh.close();
           toast(v ? 'Корректировка сохранена, менеджер получит сообщение' : 'Корректировка убрана');
-        } catch { b.disabled = false; b.textContent = 'Сохранить'; }
+        } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить'; }
       };
     },
   });
@@ -565,7 +570,8 @@ function tOpenMsg(student) {
         if (!text) return toast('Напишите, что передать', { err: true });
         const b = $('#tMsgSend', p);
         b.disabled = true;
-        try { await tRun('tMsg', { text, student: student || '' }); sh.close(); toast('Отправлено менеджеру'); } catch { b.disabled = false; }
+        bgSave(sh, 'Отправляю…');
+        try { await tRun('tMsg', { text, student: student || '' }); sh.close(); toast('Отправлено менеджеру'); } catch { bgBack(sh); b.disabled = false; }
       };
     },
   });
@@ -586,7 +592,8 @@ function tOpenNote(row) {
         if (!text) return toast('Напишите пару слов о ребёнке', { err: true });
         const b = $('#tNoteSend', p);
         b.disabled = true;
-        try { await tRun('tNote', { key: x.key, text }); sh.close(); toast('Отзыв передан менеджеру'); } catch { b.disabled = false; }
+        bgSave(sh, 'Отправляю…');
+        try { await tRun('tNote', { key: x.key, text }); sh.close(); toast('Отзыв передан менеджеру'); } catch { bgBack(sh); b.disabled = false; }
       };
     },
   });

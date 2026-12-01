@@ -383,3 +383,8 @@ html, body { overflow-x: clip; }
 .tb-row .tb-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tb-row .tb-name .meta { margin: 0; }
 .tb-row > .btn { flex: none; }
+
+/* «Сохраняю…» — правка уходит на сервер в фоне */
+.toast.pending .t-ic, :root[data-skin="brand"] .toast.pending .t-ic { background: none; }
+.toast.pending .spinner { width: 18px; height: 18px; border-width: 2px; border-color: rgba(255, 255, 255, .25); border-top-color: #fff; }
+.toast.pending span { opacity: .85; }
