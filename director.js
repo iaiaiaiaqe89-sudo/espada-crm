@@ -15,13 +15,22 @@ function drRestore() {
   if (DR.data) return;
   try { const c = JSON.parse(lsGet(drCacheKey()) || 'null'); if (c && c.income) DR.data = c; } catch { /* кеш повреждён */ }
 }
-async function drLoad(force) {
+async function drLoad(force, bg) {
   if (DR.loading || !isDirector()) return;
-  if (!force && DR.at && Date.now() - DR.at < 3 * 60000) return;
+  if (!force && !bg && DR.at && Date.now() - DR.at < 3 * 60000) return;
   DR.loading = true; DR.err = '';
   S.busy++; updBusy();
+  let again = false;
   try {
-    DR.data = await call('dir', { fresh: !!force || !!DR.dirty });
+    // Cloudflare — мгновенно по таблицам; сверку «Базы» (новые оплаты, ученики) делает Apps Script:
+    // по «Обновить», после правок и раз в 20 минут в фоне
+    const slow = bg || !DR.data || !!force || !!DR.dirty;
+    const d = await call('dir', { fresh: !!force || !!DR.dirty }, { slow });
+    if (d.__fast && DR.data) {
+      ['start', 'finUrl', 'seen'].forEach((k) => { if (!(k in d)) d[k] = DR.data[k]; });
+      again = Date.now() - (DR.fullAt || 0) > 20 * 60000;
+    } else DR.fullAt = Date.now();
+    DR.data = d;
     DR.at = Date.now(); DR.dirty = false;
     lsSet(drCacheKey(), JSON.stringify(DR.data));
   } catch (e) {
@@ -33,6 +42,7 @@ async function drLoad(force) {
   }
   if (S.view === 'dir') render();
   rerenderSheets();
+  if (again) setTimeout(() => drLoad(false, true), 1500);
 }
 /** Изменение на сервере: ответ подменяет нужные списки (расходы, цели, ЗП…). */
 async function drRun(action, payload) {

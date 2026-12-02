@@ -215,7 +215,53 @@ function speedAdd(e) {
   lsSet(SPEED_KEY, JSON.stringify(l.slice(-60)));
 }
 
-async function call(action, payload = {}) {
+/* ---------- Быстрое чтение через Cloudflare (cloudflare/fast.js) ----------
+ * Apps Script выдаёт подписанный пропуск (bootstrap → fast). С ним чтение идёт в воркер, который сам читает таблицы
+ * через Google Sheets API — примерно за секунду вместо 3–5. Любой сбой воркера — тот же запрос в Apps Script, как раньше.
+ * Правки всегда идут в Apps Script.
+ */
+const FAST_ACTIONS = new Set(['bootstrap', 'tBootstrap', 'students', 'tCard', 'studentInfo', 'checkPhone', 'grids', 'slots', 'trialArchive', 'baseMeta', 'dir']);
+const fastKey = () => 'espada-fast-' + (CFG.key || '').slice(0, 6);
+const fullKey = () => 'espada-full-' + (CFG.key || '').slice(0, 6);
+function fastGet() {
+  try {
+    const f = JSON.parse(lsGet(fastKey()) || 'null');
+    return f && f.url && f.token && f.exp > Date.now() + 60000 ? f : null;
+  } catch { return null; }
+}
+let fastPause = 0; // после сбоя воркера минуту читаем только через Apps Script
+async function callFast(f, action, payload) {
+  const t0 = performance.now();
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await fetch(f.url, { method: 'POST', body: JSON.stringify({ ...payload, action, ft: f.token }), signal: ctl.signal });
+    const j = await res.json();
+    speedAdd({ a: action, at: Date.now(), rt: Math.round(performance.now() - t0), ms: j.ms, ok: !!j.ok, cf: 1 });
+    if (j.ok && j.data && typeof j.data === 'object') {
+      Object.defineProperty(j.data, '__fast', { value: true }); // не сохраняется в кеш
+      return j.data;
+    }
+    if (j.error === 'FAST_AUTH') lsSet(fastKey(), null); // пропуск устарел — новый придёт со следующим ответом Apps Script
+    else console.warn('Cloudflare:', j.error);
+  } catch (e) {
+    console.warn('Cloudflare недоступен:', e && e.message);
+  } finally {
+    clearTimeout(timer);
+  }
+  fastPause = Date.now() + 60000;
+  return undefined;
+}
+
+/** opts.slow — только через Apps Script (нужны данные, которых нет в таблицах: Telegram, отметки входа, сверка финансов). */
+async function call(action, payload = {}, opts = {}) {
+  if (!CFG.demo && FAST_ACTIONS.has(action) && !opts.slow && !payload.fresh && Date.now() > fastPause) {
+    const f = fastGet();
+    if (f) {
+      const d = await callFast(f, action, payload);
+      if (d !== undefined) return d;
+    }
+  }
   const w = !READS.has(action);
   if (w) writes++;
   try {
@@ -235,6 +281,10 @@ async function callRaw(action, payload) {
   if (!res.ok) throw new Error(`Сервер ответил ошибкой (${res.status})`);
   const j = await res.json();
   speedAdd({ a: action, at: Date.now(), rt: Math.round(performance.now() - t0), ms: j.ms, lock: j.lock, open: j.open, ok: !!j.ok });
+  if (j.ok && j.data && Object.prototype.hasOwnProperty.call(j.data, 'fast')) {
+    lsSet(fastKey(), j.data.fast ? JSON.stringify(j.data.fast) : null); // пропуск для Cloudflare (null — выключено)
+    if (!payload.as) lsSet(fullKey(), String(Date.now()));
+  }
   if (!j.ok) {
     if (j.error === 'AUTH') { lsSet('espada-auth', null); dropProfile(CFG.key); throw new Error('Ссылка недействительна. Откройте свою персональную ссылку ещё раз.'); }
     if (/^Неизвестное действие/.test(j.error)) throw new Error('Сервер ещё старой версии: в Apps Script обновите код и выпустите новую версию развёртывания');
@@ -284,15 +334,24 @@ function merge(r) {
   rerenderSheets();
 }
 
-async function load(silent) {
+async function load(silent, slow) {
   S.busy++; updBusy();
   const as = S.as;
   const t0 = Date.now();
   try {
-    const d = as ? await call('tBootstrap', { as }) : await call('bootstrap');
+    const d = as ? await call('tBootstrap', { as }, { slow }) : await call('bootstrap', {}, { slow });
     if (S.as !== as) return; // пока грузилось, менеджер открыл или закрыл кабинет преподавателя
     // пока данные шли, в фоне сохранялась правка — они могут быть до неё; берём свежие чуть позже
     if (S.d && (writes || wroteAt > t0)) { reloadSoon(); return; }
+    if (d.__fast) {
+      // Cloudflare отдаёт только данные таблиц; Telegram, ссылки кабинетов и пропуск — из прошлого ответа Apps Script
+      ['telegram', 'teacherBot', 'fast'].forEach((k) => { if (!(k in d) && S.d && S.d[k] !== undefined) d[k] = S.d[k]; });
+      // раз в полчаса — полный ответ Apps Script в фоне (Telegram, отметка входа, свежий пропуск)
+      const f = fastGet();
+      if (!as && (Date.now() - Number(lsGet(fullKey()) || 0) > 30 * 60000 || !f || f.exp - Date.now() < 2 * 3600000)) {
+        setTimeout(() => load(true, true), 2000);
+      }
+    }
     const first = !S.d;
     S.d = d;
     S.loadedAt = Date.now();
@@ -1064,13 +1123,13 @@ function speedButton() {
 function openSpeed() {
   openSheet(() => {
     const l = speedLog().slice().reverse();
-    const ok = l.filter((e) => e.ok && e.ms != null);
-    const rt = median(ok.map((e) => e.rt)), srv = median(ok.map((e) => e.ms));
+    const gs = l.filter((e) => e.ok && e.ms != null && !e.cf), cf = l.filter((e) => e.ok && e.cf);
     return sheetHead('Скорость сервера') + (l.length ? `
       <p class="hint" style="margin-top:0">Последние ${l.length} ${plural(l.length, ['запрос', 'запроса', 'запросов'])} с этого устройства.
-        Обычно ответ приходит за <b>${fmtSec(rt)}</b>, из них сервер работает ${fmtSec(srv)}, остальное — дорога до Google и обратно.</p>
+        ${cf.length ? `Чтение через Cloudflare — обычно <b>${fmtSec(median(cf.map((e) => e.rt)))}</b>. ` : ''}
+        ${gs.length ? `Через Google Apps Script — обычно <b>${fmtSec(median(gs.map((e) => e.rt)))}</b>, из них сервер работает ${fmtSec(median(gs.map((e) => e.ms)))}, остальное — дорога до Google и обратно.` : ''}</p>
       <div class="list">${l.map((e) => `<div class="row"><div class="main">
-        <div class="title">${esc(SPEED_NAMES[e.a] || e.a)}${e.ok ? '' : ' · ошибка'}</div>
+        <div class="title">${esc(SPEED_NAMES[e.a] || e.a)}${e.ok ? '' : ' · ошибка'}${e.cf ? ' <span class="pill green">Cloudflare</span>' : ''}</div>
         <div class="meta">${speedWhen(e.at)} · сервер ${e.ms != null ? fmtSec(e.ms) : '—'}${e.lock > 300 ? ' · ждал очереди ' + fmtSec(e.lock) : ''}${e.open > 0 ? ' · открытие таблиц ' + fmtSec(e.open) : ''}</div>
       </div><b style="white-space:nowrap">${fmtSec(e.rt)}</b></div>`).join('')}</div>`
       : '<p class="hint">Замеров пока нет — они появятся после первых действий в приложении.</p>');
