@@ -1448,6 +1448,12 @@ function openBookTrial(opts = {}) {
         }
         if (e.target.id === 'f-date' && e.target.value) {
           if (parseD(e.target.value).getDay() === 0) { toast('Воскресенье — выходной', { err: true }); return; }
+          // iPhone не соблюдает min у выбора даты: легко задеть месяц и записать на прошлое
+          if (e.target.value < todayS() && !(isEdit && e.target.value === tr.date)) {
+            toast(`${dayLabel(e.target.value)} уже прошло — выберите сегодня или позже`, { err: true });
+            e.target.value = '';
+            return;
+          }
           st.date = e.target.value;
           $$('input[name=date]', p).forEach((x) => { x.checked = false; });
           e.target.nextElementSibling.textContent = dayLabel(st.date);
@@ -1458,6 +1464,7 @@ function openBookTrial(opts = {}) {
         const ph = phone.value.trim();
         const nm = $('#bt-name', p).value.trim();
         if (!ph && !nm) { toast('Укажите телефон или имя ребёнка', { err: true }); phone.focus(); return; }
+        if (st.date < todayS() && !(isEdit && st.date === tr.date)) { toast('Эта дата уже прошла — выберите сегодня или позже', { err: true }); return; }
         const b = $('#bookBtn', p);
         b.disabled = true; b.textContent = 'Записываю в таблицу…';
         bgSave(sh, isEdit ? 'Сохраняю пробный…' : 'Записываю на пробный…');
