@@ -168,7 +168,9 @@ function tTrialCard(x, o = {}) {
   const started = tStarted(x.date, x.time);
   let acts = '';
   if (x.result) {
-    const btns = `<button class="btn" data-act="tResMenu" data-row="${x.row}">Изменить итог</button>`
+    const toBase = x.result === 'Записался' && !tTrialInBase(x);
+    const btns = (toBase ? `<button class="btn primary" data-act="tToBase" data-row="${x.row}">${ic('plus', 2)}В Базу</button>` : '')
+      + `<button class="btn" data-act="tResMenu" data-row="${x.row}">Изменить итог</button>`
       + (x.result !== 'Перенос' && x.result !== 'Не пришёл' ? `<button class="btn" data-act="tNote" data-row="${x.row}">${ic('edit', 2)}Отзыв</button>` : '');
     if (btns) acts = `<div class="actions">${btns}</div>`;
   } else if (started) {
@@ -182,7 +184,7 @@ function tTrialCard(x, o = {}) {
       <div class="time-col">${o.date ? '' : esc(x.time)}</div>
       <div class="main">
         <div class="title">${x.result ? `<span class="pill ${x.result === 'Записался' ? 'green' : x.result === 'Отказ' || x.result === 'Не пришёл' ? 'red' : 'amber'}">${esc(x.result)}</span>`
-          : `<span class="pill ${need ? 'red' : 'amber'}">${need ? 'Пробный: итог?' : 'Пробный'}</span>`} ${x.name ? esc(x.name) : NONAME} ${x.grade ? `<span class="pill">${esc(gr(x.grade))}</span>` : ''}</div>
+          : `<span class="pill ${need ? 'red' : 'amber'}">${need ? 'Пробный: итог?' : 'Пробный'}</span>`} ${x.name ? esc(x.name) : NONAME} ${x.grade ? `<span class="pill">${esc(gr(x.grade))}</span>` : ''}${x.result === 'Записался' && tTrialInBase(x) ? ' <span class="pill accent">в Базе</span>' : ''}</div>
         <div class="meta">${[when, (x.format || '').toLowerCase()].filter(Boolean).map(esc).join(' · ')}${telUrl(x.phone)
           ? `${when || x.format ? ' · ' : ''}<a class="t-phone" data-act="tPhone" data-row="${x.row}">${ic('phone', 2)}${esc(prettyPhone(x.phone))}</a>` : ''}</div>
         ${x.comment ? `<div class="t-note">${esc(x.comment)}</div>` : ''}
@@ -190,6 +192,20 @@ function tTrialCard(x, o = {}) {
       </div>
     </div></div>`;
 }
+
+/** Ученик с этого пробного уже есть в «Базе» преподавателя (по телефону или имени). */
+function tTrialInBase(x) {
+  const ph = normPhone(x.phone), nm = String(x.name || '').trim().toLowerCase();
+  return (S.d.students || []).some((s) => (ph.length >= 9 && normPhone(s.phone) === ph) || (nm && String(s.name || '').trim().toLowerCase() === nm));
+}
+/** Поля новой строки «Базы» из пробного: имя, телефон, класс, онлайн/офлайн и время. */
+function tFromTrial(x) {
+  const g = String(x.grade || '').trim();
+  const m = g.match(/^(\d+)\s*(кл|класс)?\.?$/i);
+  return { name: String(x.name || '').trim(), phone: x.phone || '', grade: m ? m[1] : g,
+    onl: /онлайн/i.test(x.format || '') ? 'Онлайн' : 'Офлайн', time: T_HOURS.includes(x.time) ? x.time : '', trialRow: x.row };
+}
+const tToBase = (x) => tOpenForm(null, tFromTrial(x));
 
 function tViewTrials() {
   const t = todayS();
@@ -212,7 +228,7 @@ function tViewTrials() {
     + (need.length ? tSec('Поставьте итог', need.length, need.map(card).join('')) : '')
     + tSec('Предстоящие', next.length || null, next.length ? next.map(card).join('') : `<div class="list">${emptyState('Новых пробных пока нет', 'trial')}</div>`)
     + '</div>' + (done.length ? `<div>${tSec('Прошедшие', done.length, done.slice(0, 20).map(card).join(''))}</div>` : '') + '</div>'
-    + '<p class="hint">Записывает на пробные менеджер. Утром бот в Telegram пришлёт пробные на день, а после занятия спросит итог.</p>';
+    + '<p class="hint">Записывает на пробные менеджер. Утром бот в Telegram пришлёт пробные на день, а после занятия спросит итог. Если ребёнок записался — нажмите «В Базу» на его пробном: имя, телефон, класс и время подставятся сами.</p>';
 }
 
 function tStudentRow(s) {
@@ -366,11 +382,13 @@ const tPayload = (s, patch = {}) => ({
 });
 const tFind = (el) => stFind(el); // карточка общая с менеджером (students.js)
 
-function tOpenForm(s) {
+/** s — ученик для правки; pre — заготовка нового (например, с пробного: tFromTrial). */
+function tOpenForm(s, pre) {
   const ctx = stCtx(s && s.teacher);
   const m = ctx.meta;
-  const v = s || { format: 'Группа', onl: 'Офлайн', status: 'Учится', price: m.prices['Группа'] || '', payDate: todayS() };
-  openSheet(() => sheetHead(s ? 'Изменить ученика' : 'Новый ученик') + `
+  const v = s || { format: 'Группа', onl: 'Офлайн', status: 'Учится', price: m.prices['Группа'] || '', payDate: todayS(), ...(pre || {}) };
+  const trialRow = !s && pre && pre.trialRow ? pre.trialRow : 0;
+  openSheet(() => sheetHead(s ? 'Изменить ученика' : trialRow ? 'В Базу с пробного' : 'Новый ученик') + `
     <form id="tForm" autocomplete="off">
       <div class="field"><label for="tf-name">Имя</label><input class="input" id="tf-name" name="name" value="${esc(v.name || '')}"></div>
       <div class="field"><label for="tf-phone">Телефон</label><input class="input" id="tf-phone" name="phone" type="tel" value="${esc(v.phone ? prettyPhone(v.phone) : '')}" placeholder="Необязательно"></div>
@@ -409,7 +427,7 @@ function tOpenForm(s) {
           if (!paidTouched) paid.value = price.value;
         }
       });
-      if (!s) setTimeout(() => f.elements.name.focus(), 300);
+      if (!s && !trialRow) setTimeout(() => f.elements.name.focus(), 300);
       const send = async (force) => {
         const x = Object.fromEntries(new FormData(f).entries());
         if (!x.name.trim()) return toast('Укажите имя', { err: true });
@@ -419,7 +437,7 @@ function tOpenForm(s) {
         b.disabled = true; b.textContent = 'Записываю в Базу…';
         bgSave(sh, s ? 'Сохраняю…' : 'Добавляю в Базу…');
         try {
-          const r = await ctx.run('tStudent', { student, force: !!force });
+          const r = await ctx.run('tStudent', { student, force: !!force, trialRow: trialRow || undefined });
           if (r.duplicate) {
             bgBack(sh);
             b.disabled = false; b.textContent = s ? 'Сохранить' : 'Добавить в Базу';
@@ -667,7 +685,8 @@ function tSetResult(x, v) {
       const fresh = S.d.trials.find((t) => t.row === x.row) || x;
       const noted = /(^|\n)Преп\.:/.test(fresh.comment || '');
       if (v === 'Записался' || v === 'Думает' || v === 'Отказ') {
-        toast(v === 'Записался' ? 'Отлично! Добавьте ученика во вкладке «Ученики»' : 'Итог записан, менеджер получит уведомление',
+        if (v === 'Записался' && !tTrialInBase(fresh)) toast('Отлично! Внесите ученика в Базу', { action: 'В Базу', onAction: () => tToBase(fresh) });
+        else toast(v === 'Записался' ? 'Итог записан' : 'Итог записан, менеджер получит уведомление',
           noted ? {} : { action: 'Отзыв', onAction: () => tOpenNote(x.row) });
       } else toast('Итог записан, менеджер получит уведомление');
     }).catch(() => load(true));
@@ -778,10 +797,15 @@ const T_ACT = {
     const x = S.d.trials.find((t) => t.row === Number(el.dataset.row));
     if (!x) return;
     const items = RESULTS.map((r) => ({ label: r, cur: r === x.result, onPick: () => { if (r !== x.result) tSetResult(x, r); } }));
+    if (x.result === 'Записался' && !tTrialInBase(x)) items.unshift({ label: 'Добавить в Базу', note: 'данные с пробного подставятся', onPick: () => tToBase(x) });
     if (x.result !== 'Перенос' && x.result !== 'Не пришёл') items.push({ label: 'Написать отзыв', note: 'о ребёнке — для менеджера', onPick: () => tOpenNote(x.row) });
     pick(esc(`${x.name || 'Без имени'} · ${dayLabel(x.date)}, ${x.time}`), items);
   },
   tNote(el) { tOpenNote(Number(el.dataset.row)); },
+  tToBase(el) {
+    const x = S.d.trials.find((t) => t.row === Number(el.dataset.row));
+    if (x) tToBase(x);
+  },
   tStud(el) { stOpen(el.dataset.teacher, el.dataset.name, Number(el.dataset.row) || 0); },
   tNewStudent() { tOpenForm(null); },
   tCorr() { tOpenCorr(); },

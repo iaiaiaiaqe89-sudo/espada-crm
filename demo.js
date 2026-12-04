@@ -483,6 +483,10 @@ const Demo = (() => {
       else {
         if (!r.force && c.students.some((s) => s.name.toLowerCase() === v.name.toLowerCase() && s.status !== 'Выбыл')) return { duplicate: true };
         c.students.push({ row: Math.max(...c.students.map((s) => s.row)) + 1, ...vals });
+        const tr = r.trialRow && db.trials.find((t) => t.row === Number(r.trialRow));
+        if (tr) db.tasks.forEach((x) => {
+          if (!x.done && x.leadId === trialRef(tr) && /^Добавить в «Базу учеников»/.test(x.title)) { x.done = true; x.doneAt = dtS(new Date()); }
+        });
       }
       return { students: students(c) };
     },
