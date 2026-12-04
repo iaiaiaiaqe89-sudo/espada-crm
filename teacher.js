@@ -33,16 +33,37 @@ const tCanFreeze = (date) => date >= addDays(todayS(), -31) && date <= addDays(t
 const tPayPill = (s) => (s.payStatus && s.payStatus !== '—'
   ? `<span class="pill ${T_PAY[s.payStatus] || ''}">${esc(s.payStatus)}${s.payStatus === 'Долг' && s.debt ? ' ' + money(s.debt) : ''}</span>` : '');
 
-/** «5 чел.: Айдай 11 кл, Адина 7 кл онл» → [{ name, grade, onl, st }]. */
+/**
+ * «5 чел.: Айдай (11 кл, офлайн), Адина (7 кл, онлайн)» → [{ name, grade, onl, fmt, st }].
+ * Понимает и старый вид «Айдай 11 кл, Адина 7 кл онл». Запятые внутри скобок — не разделители.
+ */
 function tParseWho(who) {
   const s = String(who || '').replace(/^\s*\d+\s*чел\.?\s*:?\s*/, '').trim();
   if (!s || s === '…') return [];
-  return s.split(/\s*,\s*/).filter(Boolean).map((x) => {
-    const onl = /\sонл\.?$/.test(x);
-    x = x.replace(/\sонл\.?$/, '');
-    const m = x.match(/^(.*?)\s+(\d+)\s*кл\.?$/);
-    const name = (m ? m[1] : x).trim();
-    return { name, grade: m ? m[2] : '', onl, st: tStudent(name) };
+  const parts = [];
+  let cur = '', depth = 0;
+  for (const ch of s) {
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === ',' && !depth) { parts.push(cur); cur = ''; } else cur += ch;
+  }
+  parts.push(cur);
+  return parts.map((x) => x.trim()).filter(Boolean).map((x) => {
+    let name = x, grade = '', fmt = '';
+    const p = x.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+    if (p) {
+      name = p[1];
+      p[2].split(',').map((t) => t.trim()).filter(Boolean).forEach((t) => {
+        if (/^(онлайн|офлайн)$/i.test(t)) fmt = t.toLowerCase();
+        else grade = t.replace(/\s*кл\.?$/, '');
+      });
+    } else {
+      if (/\sонл\.?$/.test(name)) { fmt = 'онлайн'; name = name.replace(/\sонл\.?$/, ''); }
+      const m = name.match(/^(.*?)\s+(\d+)\s*кл\.?$/);
+      if (m) { name = m[1]; grade = m[2]; }
+    }
+    name = name.trim();
+    return { name, grade, onl: fmt === 'онлайн', fmt, st: tStudent(name) };
   });
 }
 
@@ -127,7 +148,7 @@ function tLessonCard(day, l) {
     const data = `data-date="${esc(day)}" data-name="${esc(k.name)}"`;
     return `<div class="row kid ${fz ? 'frozen' : ''} ${k.st ? 'tap' : ''}" ${k.st ? `data-act="tStud" data-name="${esc(k.name)}" data-row="${k.st.row}"` : ''}>
       <div class="main"><div class="title">${esc(k.name)}
-        ${k.grade ? `<span class="pill">${esc(gr(k.grade))}</span>` : ''}${k.onl ? '<span class="pill">онлайн</span>' : ''}
+        ${k.grade ? `<span class="pill">${esc(gr(k.grade))}</span>` : ''}${k.fmt ? `<span class="pill">${k.fmt}</span>` : ''}
         ${fz ? `<span class="pill accent">${ic('snow', 2.2)}заморозка</span>` : ''}</div></div>
       ${can && k.st ? (fz
         ? `<button class="btn ghost fz-b" data-act="tFreeze" ${data} data-on="0">Снять</button>`
