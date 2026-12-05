@@ -1,0 +1,232 @@
+/* =====================================================================
+   Эспада — дизайн-токены. Единственное место, где задаются цвета, шрифты,
+   размеры, отступы, радиусы, тени и движение. Остальные файлы стилей
+   берут значения только отсюда, через var(--…).
+
+   Источники:
+   • шрифт, знак, «Волна» и «Блок с текстом» — брендбук «Эспада» (slides.pdf);
+   • палитра — задача на редизайн: глубокий зелёный #0F4A37 / #136B45,
+     почти чёрный зелёный, кремовый фон #F3F0E8, шалфей, приглушённые статусы.
+     Лайма и оранжевого нет.
+   Контраст текста проверен по WCAG AA (≥ 4,5:1), рамок полей — ≥ 3:1.
+   ===================================================================== */
+
+/* ---------- Шрифты ----------
+   Gros Ventre — Dimitri Antonov, Blue Curve Designstudio, CC BY 4.0 (сжат в WOFF2, состав символов не менялся).
+   В брендбуке заголовки набраны Regular (400) — у него фирменная «Э» с изогнутым язычком,
+   основной текст — Light (300). У Gros Ventre нет кыргызских Ү ү Ө ө Ң ң: для них «Espada KG» —
+   Montserrat (SIL OFL 1.1), только эти шесть букв, толщина подобрана под каждое начертание Gros Ventre,
+   строчные уменьшены до высоты строчных Gros Ventre. Файлы по 1 КБ и грузятся, только если буква есть на экране. */
+@font-face { font-family: "Gros Ventre"; src: url("fonts/gros-ventre-300.woff2") format("woff2"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "Gros Ventre"; src: url("fonts/gros-ventre-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Gros Ventre"; src: url("fonts/gros-ventre-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Gros Ventre"; src: url("fonts/gros-ventre-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-300-upper.woff2") format("woff2"); font-weight: 300; font-display: swap; unicode-range: U+04A2, U+04AE, U+04E8; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-400-upper.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+04A2, U+04AE, U+04E8; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-600-upper.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+04A2, U+04AE, U+04E8; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-700-upper.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+04A2, U+04AE, U+04E8; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-300-lower.woff2") format("woff2"); font-weight: 300; font-display: swap; unicode-range: U+04A3, U+04AF, U+04E9; size-adjust: 90%; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-400-lower.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+04A3, U+04AF, U+04E9; size-adjust: 90%; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-600-lower.woff2") format("woff2"); font-weight: 600; font-display: swap; unicode-range: U+04A3, U+04AF, U+04E9; size-adjust: 90%; }
+@font-face { font-family: "Espada KG"; src: url("fonts/espada-kg-700-lower.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+04A3, U+04AF, U+04E9; size-adjust: 90%; }
+
+:root {
+  /* ================= Базовая палитра (примитивы) =================
+     Компоненты их напрямую не используют — только через смысловые токены ниже. */
+  --green-950: #07140F;   /* фон тёмной темы */
+  --green-900: #0A1F17;   /* почти чёрный зелёный: меню, нижняя панель */
+  --green-850: #0E1E17;
+  --green-800: #0F4A37;   /* глубокий зелёный — главный цвет бренда */
+  --green-700: #136B45;   /* второй зелёный: ссылки, фокус, волны */
+  --green-600: #1E7B52;
+  --green-300: #8CC9A6;
+  --green-200: #BFD8C6;
+  --green-100: #DDEADF;
+
+  --sage-500: #7F9585;
+  --sage-400: #A9BBAF;
+  --sage-300: #C6D4C8;
+  --sage-200: #D9E3D8;
+
+  --cream-50: #FFFDF8;
+  --cream-100: #F8F5EE;
+  --cream-200: #F3F0E8;   /* фон */
+  --cream-300: #EEEAE1;
+  --cream-400: #E0DACB;
+
+  --ink-900: #0E211A;
+  --ink-600: #4F6057;
+  --ink-500: #7C8981;
+  --ink-400: #858F88;
+
+  --ok-700: #2A6E4C;   --ok-100: #DEEBDF;
+  --warn-700: #775A14; --warn-100: #F1E6C9;
+  --bad-700: #A8433B;  --bad-100: #F3DDD8;
+  --info-700: #3D6A80; --info-100: #DCE7EC;
+
+  /* ================= Смысловые токены: светлая тема ================= */
+  --bg: var(--cream-200);            /* фон страницы и окон */
+  --card: var(--cream-50);           /* карточки, списки, поля */
+  --card-2: var(--cream-300);        /* тихая подложка: сегменты, плашки, наведение */
+  --line: var(--cream-400);          /* разделители (декоративные) */
+  --line-strong: var(--ink-400);     /* рамка поля ввода: ≥ 3:1 к фону */
+  --text: var(--ink-900);
+  --muted: var(--ink-600);           /* вторичный текст: ≥ 4,5:1 */
+  --faint: var(--ink-500);           /* только значки и неактивное: ≥ 3:1 */
+
+  --accent: var(--green-800);        /* главная кнопка, выбранное */
+  --accent-ink: #F6F3EB;             /* текст на главном цвете */
+  --accent-soft: var(--green-100);   /* тональная подложка: выбранное, WhatsApp */
+  --link: var(--green-700);          /* ссылки и текстовые кнопки */
+  --focus: var(--green-700);
+
+  --green: var(--ok-700);    --green-soft: var(--ok-100);     /* готово, оплачено, «Записался» */
+  --amber: var(--warn-700);  --amber-soft: var(--warn-100);   /* внимание, скоро оплата */
+  --red: var(--bad-700);     --red-soft: var(--bad-100);      /* долг, просрочено, удалить */
+  --info: var(--info-700);   --info-soft: var(--info-100);    /* заморозка */
+  --on-status: #FFFFFF;      /* текст на сплошном статусном цвете (счётчики) */
+
+  --wa: var(--accent-soft);  --wa-ink: var(--green-800);      /* кнопка WhatsApp — тональная, без «ядовитого» зелёного */
+
+  /* фирменные поверхности: меню, нижняя панель, блок «Сегодня» */
+  --nav-bg: var(--green-900);
+  --nav-text: var(--sage-400);
+  --nav-text-on: var(--cream-200);
+  --nav-active: rgba(243, 240, 232, .12);
+  --nav-line: rgba(243, 240, 232, .10);
+  --nav-wave-1: #0E3527;             /* волны внизу меню на компьютере */
+  --nav-wave-2: #0C2B20;
+  --hero-bg: var(--green-800);
+  --hero-ink: var(--cream-200);
+  --hero-tile: var(--cream-200);
+  --hero-tile-ink: var(--ink-900);
+  --hero-tile-accent: var(--green-800);  /* зелёный текст на кремовой плитке — одинаков в обеих темах */
+  --hero-tile-bad: var(--bad-700);
+  --wave-1: var(--green-700);        /* дальняя волна */
+  --wave-2: #0B3B2B;                 /* ближняя волна */
+  --logo-ink: var(--green-800);      /* знак: контур и рёбра */
+  --logo-fill: var(--sage-200);      /* знак: заливка забрала */
+
+  /* слоты расписания и этапы пробного */
+  --s-trial: var(--warn-700);
+  --s-won: var(--green-800);
+
+  /* стекло и затемнение (используются в motion.css) */
+  --scrim: rgba(7, 20, 15, .40);
+  --glass: color-mix(in srgb, var(--bg) 78%, transparent);
+  --toast-bg: var(--green-900);
+  --toast-ink: var(--cream-200);
+  --toast-link: var(--green-300);
+  --selection: rgba(19, 107, 69, .22);
+
+  /* тени: мягкие, с зелёным оттенком */
+  --shadow: 0 1px 0 rgba(14, 33, 26, .03), 0 1px 3px rgba(14, 33, 26, .05);
+  --shadow-2: 0 12px 32px -12px rgba(10, 31, 23, .32), 0 2px 6px rgba(10, 31, 23, .06);
+  --shadow-3: -18px 0 48px -18px rgba(10, 31, 23, .30);
+
+  /* ================= Типографика ================= */
+  --font: "Gros Ventre", "Espada KG", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fw-light: 300;     /* основной текст (в Gros Ventre Light читается как обычный) */
+  --fw-regular: 400;   /* заголовки, имена, кнопки — фирменная «Э» */
+  --fw-semi: 600;      /* цифры и короткие акценты */
+  --fw-bold: 700;      /* только счётчики */
+  --fs-display: 34px;  --lh-display: 1.05;
+  --fs-h1: 28px;       --lh-h1: 1.1;
+  --fs-h2: 21px;       --lh-h2: 1.2;
+  --fs-h3: 17px;       --lh-h3: 1.25;
+  --fs-body: 16px;     --lh-body: 1.45;
+  --fs-small: 14px;    --lh-small: 1.4;
+  --fs-caption: 13px;
+  --fs-micro: 12px;
+  --fs-input: 16px;    /* не меньше 16px: иначе iPhone приближает страницу при вводе */
+  --tracking-tight: -.01em;
+
+  /* ================= Отступы, сетка, размеры =================
+     Шаг 4px. Охранное поле знака — две толщины его оси (брендбук, слайд 5). */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+  --gutter: 16px;            /* поля страницы: телефон 16, планшет 24, компьютер 32 */
+  --content-max: 1440px;
+  --sidebar-w: 240px;
+  --tabbar-h: 58px;
+
+  --h-sm: 32px;              /* мелкие кнопки внутри строк на компьютере */
+  --h-md: 40px;              /* обычная кнопка, чип */
+  --h-lg: 52px;              /* главная кнопка формы */
+  --h-input: 48px;
+  --hit: 44px;               /* минимальная зона нажатия */
+
+  --r-xs: 8px; --r-sm: 12px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-pill: 999px;
+  --radius: var(--r-lg);
+
+  /* ================= Движение ================= */
+  --dur-1: 150ms; --dur-2: 220ms; --dur-3: 320ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-io: cubic-bezier(.65, 0, .35, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+
+  /* ================= Слои ================= */
+  --z-topbar: 20; --z-fab: 25; --z-nav: 30; --z-ptr: 45; --z-sheet: 50; --z-toast: 80; --z-progress: 95;
+
+  color-scheme: light;
+}
+
+/* ================= Тёмная тема ================= */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--green-950);
+    --card: var(--green-850);
+    --card-2: #14281F;
+    --line: #1F382C;
+    --line-strong: #5E7569;
+    --text: #ECE9E0;
+    --muted: #A3B3A9;
+    --faint: #6F8378;
+    --accent: var(--green-200);
+    --accent-ink: var(--green-950);
+    --accent-soft: #183A2C;
+    --link: var(--green-300);
+    --focus: var(--green-300);
+    --green: #8FCBA8;  --green-soft: #16352A;
+    --amber: #D8BA72;  --amber-soft: #352B15;
+    --red: #E8998F;    --red-soft: #3B1E1B;
+    --info: #93BDD2;   --info-soft: #172F3B;
+    --on-status: var(--green-950);
+    --wa: var(--accent-soft);  --wa-ink: var(--green-200);
+    --nav-bg: #0A1A13;
+    --hero-bg: var(--green-800);
+    --wave-2: #0A3324;
+    --logo-ink: var(--green-200);
+    --logo-fill: var(--green-800);
+    --s-trial: #D8BA72;
+    --s-won: var(--green-300);
+    --scrim: rgba(0, 0, 0, .5);
+    --toast-bg: #183A2C;
+    --selection: rgba(140, 201, 166, .3);
+    --shadow: none;
+    --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .6);
+    --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--green-950); --card: var(--green-850); --card-2: #14281F; --line: #1F382C; --line-strong: #5E7569;
+  --text: #ECE9E0; --muted: #A3B3A9; --faint: #6F8378; --accent: var(--green-200); --accent-ink: var(--green-950);
+  --accent-soft: #183A2C; --link: var(--green-300); --focus: var(--green-300);
+  --green: #8FCBA8; --green-soft: #16352A; --amber: #D8BA72; --amber-soft: #352B15; --red: #E8998F; --red-soft: #3B1E1B;
+  --info: #93BDD2; --info-soft: #172F3B; --on-status: var(--green-950); --wa: var(--accent-soft); --wa-ink: var(--green-200);
+  --nav-bg: #0A1A13; --wave-2: #0A3324; --logo-ink: var(--green-200); --logo-fill: var(--green-800);
+  --s-trial: #D8BA72; --s-won: var(--green-300); --scrim: rgba(0, 0, 0, .5); --toast-bg: #183A2C;
+  --selection: rgba(140, 201, 166, .3); --shadow: none; --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .6);
+  --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .6); color-scheme: dark;
+}
+
+/* ================= Размеры по устройствам ================= */
+@media (min-width: 760px) { :root { --gutter: 24px; } }
+@media (min-width: 1000px) {
+  :root { --gutter: 32px; --fs-h1: 26px; }
+}
+/* Мышь и тачпад: элементы управления можно сделать плотнее, на сенсорных экранах — нет */
+@media (hover: hover) and (pointer: fine) {
+  :root { --h-md: 36px; --h-input: 44px; --h-lg: 46px; }
+}

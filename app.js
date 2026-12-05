@@ -119,13 +119,17 @@ const ICONS = {
   chart: '<path d="M4 20h16"/><path d="M7 16.5v-5M12 16.5V7M17 16.5v-8.5"/>',
   users: '<circle cx="9" cy="8.5" r="3.4"/><path d="M2.8 19.5c1-3.2 3.4-5 6.2-5s5.2 1.8 6.2 5"/><path d="M15.2 5.4a3.4 3.4 0 0 1 0 6.3M17.6 14.8c1.7.7 2.9 2.3 3.6 4.7"/>',
 };
-/** Знак «Эспада»: шлем из синусоиды и оси Y (по брендбуку). Цвета задаются темой. */
-const LOGO = `<svg viewBox="0 0 100 128" aria-hidden="true">
-  <path class="lg-o" d="M0 50A50 50 0 0 1 100 50V108.6L50 128L0 108.6Z"/>
-  <path class="lg-f" d="M6 50A44 44 0 0 1 94 50V104.4L50 121.5L6 104.4Z"/>
-  <g><path class="lg-s" transform="translate(0 6)" d="M6 44.5C11 41 15 40 20 40C27 40 31 44.5 35 48.5C38 51.5 41 53.5 44 54L44 68C41 67.5 38 65.5 35 62.5C31 58.5 27 54 20 54C15 54 11 55 6 58.5Z"/><path class="lg-o" d="M6 44.5C11 41 15 40 20 40C27 40 31 44.5 35 48.5C38 51.5 41 53.5 44 54L44 68C41 67.5 38 65.5 35 62.5C31 58.5 27 54 20 54C15 54 11 55 6 58.5Z"/></g>
-  <g transform="translate(100 0) scale(-1 1)"><path class="lg-s" transform="translate(0 6)" d="M6 44.5C11 41 15 40 20 40C27 40 31 44.5 35 48.5C38 51.5 41 53.5 44 54L44 68C41 67.5 38 65.5 35 62.5C31 58.5 27 54 20 54C15 54 11 55 6 58.5Z"/><path class="lg-o" d="M6 44.5C11 41 15 40 20 40C27 40 31 44.5 35 48.5C38 51.5 41 53.5 44 54L44 68C41 67.5 38 65.5 35 62.5C31 58.5 27 54 20 54C15 54 11 55 6 58.5Z"/></g>
-  <rect class="lg-o" x="43.7" y="4" width="12.6" height="124"/>
+/* Знак «Эспада» — векторы из брендбука (слайд 4), цвета задаются в tokens.css / brand.css */
+const LOGO = `<svg viewBox="0 0 210.9 269" aria-hidden="true">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
 </svg>`;
 const mark = (letter = 'Э') => `<span class="mk-letter">${letter}</span><span class="mk-logo">${LOGO}</span>`;
 
@@ -133,9 +137,9 @@ const SKINS = { brand: 'Фирменное «Эспада»', plain: 'Обычн
 function applySkin(skin) {
   const s = skin === 'plain' ? 'plain' : 'brand'; // фирменное — по умолчанию
   if (s === 'brand') document.documentElement.dataset.skin = 'brand'; else delete document.documentElement.dataset.skin;
-  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  const color = s === 'brand' ? (dark ? '#001509' : '#F5F7F5') : (dark ? '#0e1014' : '#f4f5f9');
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
+  // цвет строки состояния — фон страницы из tokens.css (светлая или тёмная тема)
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (color) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', color));
   return s;
 }
 
@@ -1123,7 +1127,7 @@ function viewMore() {
       ${(lsGet('espada-skin') || 'brand') === k ? 'checked' : ''} data-skin-pick><span>${label}</span></label>`).join('')}</div>
     <p class="hint">Выбор сохраняется на этом устройстве.</p>
     ${APP_VERSION ? `<p class="hint">Версия приложения: ${esc(APP_VERSION)}</p>` : ''}
-    <p class="hint skin-credit">Шрифт Gros Ventre — Dimitri Antonov, Blue Curve Designstudio (CC BY 4.0).</p></section>
+    <p class="hint skin-credit">Шрифт Gros Ventre — Dimitri Antonov, Blue Curve Designstudio (CC BY 4.0). Буквы Ү Ө Ң — из Montserrat (SIL OFL 1.1).</p></section>
 
   <section class="section"><div class="section-h"><h2>Таблицы</h2></div><div class="menu">
     <button data-act="open" data-url="${esc(d.links ? d.links.base : '')}">${ic('table')}<span>База учеников</span></button>

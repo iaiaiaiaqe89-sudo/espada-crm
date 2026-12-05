@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ru" data-skin="brand">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#F3F0E8">
+  <title>Эспада — дизайн-система</title>
+  <link rel="preload" href="fonts/gros-ventre-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/gros-ventre-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tokens.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="brand.css?v=49">
+  <link rel="stylesheet" href="motion.css?v=49">
+  <style>
+    /* Только раскладка витрины. Все цвета и размеры — токены из tokens.css */
+    .ds { max-width: 1120px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 24px) var(--gutter) 80px; }
+    .ds-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .ds-head .tb-logo { display: block; width: 44px; height: 56px; }
+    .ds-head h1 { margin: 0; font-size: var(--fs-display); line-height: var(--lh-display); font-weight: var(--fw-regular); letter-spacing: var(--tracking-tight); flex: 1; min-width: 240px; }
+    .ds-head p { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-small); }
+    .ds-sec { margin-top: var(--sp-12); }
+    .ds-sec > h2 { font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: var(--fw-regular); margin: 0 0 4px; letter-spacing: var(--tracking-tight); }
+    .ds-sec > .ds-sub { color: var(--muted); font-size: var(--fs-small); margin: 0 0 var(--sp-4); max-width: 720px; }
+    .ds-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+    .ds-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
+    .sw { border-radius: var(--r-md); border: 1px solid var(--line); overflow: hidden; background: var(--card); }
+    .sw i { display: block; height: 64px; }
+    .sw div { padding: 8px 10px 10px; font-size: var(--fs-caption); line-height: 1.35; }
+    .sw b { display: block; font-weight: var(--fw-regular); font-size: var(--fs-small); }
+    .sw code, .ds code { font: var(--fw-light) 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+    .ok-cr { color: var(--green); } .bad-cr { color: var(--red); }
+    .type-row { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--line); }
+    .type-row:first-child { border-top: 0; }
+    .type-row code { white-space: nowrap; }
+    .e-row { display: grid; grid-template-columns: 70px repeat(3, auto) 1fr; gap: 8px 28px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 32px; line-height: 1.1; }
+    .e-row:first-child { border-top: 0; }
+    .e-row small { font-size: var(--fs-caption); color: var(--muted); font-weight: var(--fw-light); }
+    .e-row .tag { font-size: var(--fs-micro); }
+    .stack { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+    .two { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+    .logo-tile { border-radius: var(--r-lg); padding: 28px; display: grid; place-items: center; min-height: 170px; }
+    .logo-tile svg { width: 72px; height: 92px; }
+    .lt-light { background: var(--cream-200); border: 1px solid var(--line); --logo-ink: var(--green-800); --logo-fill: var(--sage-200); }
+    .lt-dark { background: var(--green-900); --logo-ink: var(--cream-200); --logo-fill: var(--green-800); }
+    .lt-mono { background: var(--sage-200); --logo-ink: var(--ink-900); --logo-fill: var(--sage-200); }
+    .lt-zone { position: relative; outline: 1px dashed var(--line-strong); outline-offset: -1px; }
+    .scale-row { display: flex; align-items: center; gap: 12px; margin: 6px 0; font-size: var(--fs-caption); }
+    .scale-row i { display: block; height: 14px; background: var(--accent); border-radius: 3px; }
+    .rad { width: 64px; height: 64px; background: var(--accent-soft); border: 1px solid var(--line); display: grid; place-items: end start; padding: 6px; font-size: var(--fs-micro); }
+    .shadow-box { width: 120px; height: 72px; border-radius: var(--r-md); background: var(--card); display: grid; place-items: center; font-size: var(--fs-caption); }
+    .wave-demo { height: 56px; background: var(--green-700); -webkit-mask: var(--shape-wave) 0 0 / 180px 100% repeat-x; mask: var(--shape-wave) 0 0 / 180px 100% repeat-x; }
+    .block-demo { display: grid; place-items: center; padding: 22px 30px; background: var(--hero-bg); color: var(--hero-ink); font-size: 22px;
+      -webkit-mask: var(--shape-block4) center / 100% 100% no-repeat; mask: var(--shape-block4) center / 100% 100% no-repeat; }
+    .theme-pick { display: inline-flex; }
+    .demo-hero { max-width: 880px; }
+    .ds-tabbar { position: static; border-radius: var(--r-lg); }
+    .ds-side { position: static !important; display: flex !important; height: 360px; border-radius: var(--r-lg); width: 240px; flex-direction: column; padding: 20px 12px 14px; background: var(--nav-bg); color: var(--nav-text-on); overflow: hidden; position: relative !important; }
+    .ds-side .brand { display: flex; align-items: center; gap: 12px; font-size: 19px; padding: 2px 10px 22px; }
+    .ds-side .brand .mark { width: 30px; height: 38px; }
+    .ds-side .nav-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r-sm); color: var(--nav-text); font-size: var(--fs-small); width: 100%; }
+    .ds-side .nav-item svg { width: 19px; height: 19px; }
+    .ds-side .nav-item.on { background: var(--nav-active); color: var(--nav-text-on); }
+    .ds-side .side-new { display: inline-flex; width: 100%; height: 42px; justify-content: flex-start; margin-bottom: 16px; background: var(--hero-tile); border-color: var(--hero-tile); color: var(--hero-tile-accent); }
+    .ds-side { --logo-ink: var(--nav-text-on); --logo-fill: var(--hero-bg); }
+    .ds .toast { animation: none; }
+    @media (max-width: 600px) { .type-row { grid-template-columns: 1fr; gap: 2px; } .e-row { grid-template-columns: 52px repeat(3, auto); gap: 4px 14px; font-size: 21px; } .e-row .note { grid-column: 1 / -1; } }
+  </style>
+</head>
+<body>
+<div class="ds">
+  <header class="ds-head">
+    <div class="tb-logo"><svg viewBox="0 0 210.9 269">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
+</svg></div>
+    <div style="flex:1;min-width:240px"><h1>Эспада — дизайн-система</h1>
+      <p>Этап 1 редизайна CRM. Всё на странице собрано из тех же токенов и классов, что и приложение (tokens.css, styles.css, brand.css).</p></div>
+    <div class="seg theme-pick" role="radiogroup" aria-label="Тема">
+      <label class="chip"><input type="radio" name="th" value="" checked><span>Как в системе</span></label>
+      <label class="chip"><input type="radio" name="th" value="light"><span>Светлая</span></label>
+      <label class="chip"><input type="radio" name="th" value="dark"><span>Тёмная</span></label>
+    </div>
+  </header>
+
+  <section class="ds-sec">
+    <h2>Знак</h2>
+    <p class="ds-sub">Векторы взяты из брендбука (слайд 4) без изменения формы. Перекрашен в палитру редизайна: вместо лайма — шалфей и кремовый. Тень под волной — тот же цвет с прозрачностью 20%, как в брендбуке. Охранное поле — две толщины оси (пунктир).</p>
+    <div class="ds-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
+      <div class="logo-tile lt-light"><svg viewBox="0 0 210.9 269">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
+</svg><small style="margin-top:10px;color:var(--ink-600)">на светлом</small></div>
+      <div class="logo-tile lt-dark"><svg viewBox="0 0 210.9 269">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
+</svg><small style="margin-top:10px;color:var(--nav-text)">на тёмном</small></div>
+      <div class="logo-tile lt-mono"><svg viewBox="0 0 210.9 269">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
+</svg><small style="margin-top:10px;color:var(--ink-600)">монохром</small></div>
+      <div class="logo-tile lt-light"><div class="lt-zone" style="padding:18.3px"><svg viewBox="0 0 210.9 269" style="width:72px;height:92px;display:block">  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/></svg></div><small style="margin-top:10px;color:var(--ink-600)">охранное поле</small></div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Цвет</h2>
+    <p class="ds-sub">Смысловые токены. Цифра — контраст к фону карточки по WCAG, считается здесь же на странице для текущей темы. Норма: текст ≥ 4,5, значки и рамки полей ≥ 3.</p>
+    <div class="ds-grid" id="swatches"></div>
+    <p class="ds-sub" style="margin-top:var(--sp-6)">Базовая палитра (примитивы). Компоненты используют её только через смысловые токены.</p>
+    <div class="ds-grid" id="prims" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))"></div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Шрифт</h2>
+    <p class="ds-sub">Gros Ventre — как в брендбуке: заголовки Regular (400), текст Light (300). Изогнутый язычок у «Э» есть только в Regular — поэтому все заголовки и имена набраны им. Кыргызские Ү Ө Ң подставляются из Montserrat с подобранной толщиной.</p>
+    <div class="ds-card">
+      <div class="e-row" style="font-weight:300"><small>300 Light</small><span>Э</span><span>Эспада</span><span>Экзамен</span><small class="note">основной текст · язычок прямой</small></div>
+      <div class="e-row" style="font-weight:400"><small>400 Regular</small><span>Э</span><span>Эспада</span><span>Экзамен</span><small class="note"><span class="pill green tag">фирменная Э</span> заголовки, имена, кнопки</small></div>
+      <div class="e-row" style="font-weight:600"><small>600 Semibold</small><span>Э</span><span>Эспада</span><span>Экзамен</span><small class="note">цифры и счётчики · язычок прямой</small></div>
+      <div class="e-row" style="font-weight:700"><small>700 Bold</small><span>Э</span><span>Эспада</span><span>Экзамен</span><small class="note">только значки-счётчики</small></div>
+    </div>
+    <div class="ds-card" style="margin-top:var(--sp-3)">
+      <div style="font-size:var(--fs-h2);font-weight:400">Өмүрбек Төлөгөнов, Үмүт, Мөңкүбек — 6&nbsp;000&nbsp;сом</div>
+      <div style="font-size:var(--fs-body);margin-top:6px">Айгүл Сүйүнбаева · Нурбүбү · төлөм 9&nbsp;000&nbsp;сом · Ң ң Ү ү Ө ө</div>
+    </div>
+    <div class="ds-card" style="margin-top:var(--sp-3)" id="typescale"></div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Формы бренда</h2>
+    <p class="ds-sub">«Волна» и «Блок с текстом» построены по точной геометрии брендбука: полоса из S-кривых (полупериод 300, размах 98, толщина 88) и квадраты с вогнутыми краями, наложенные внахлёст.</p>
+    <div class="two">
+      <div class="ds-card"><div class="wave-demo"></div><p class="hint">«Волна»: бесшовно повторяется по горизонтали</p></div>
+      <div class="ds-card"><div class="block-demo">понятная математика</div><p class="hint">«Блок с текстом»: плитки «Сегодня», крупные акценты</p></div>
+    </div>
+    <div style="margin-top:var(--sp-3)" class="demo-hero">
+      <div class="hello">
+        <button type="button" class="stat warn"><b>3</b><span>просрочено</span></button>
+        <button type="button" class="stat"><b>0</b><span>задач</span></button>
+        <button type="button" class="stat"><b>3</b><span>пробных</span></button>
+        <button type="button" class="stat"><b>5</b><span>оплат</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Отступы, радиусы, тени, размеры</h2>
+    <div class="two">
+      <div class="ds-card" id="spacing"></div>
+      <div class="ds-card">
+        <div class="stack" id="radii"></div>
+        <div class="stack" style="margin-top:var(--sp-5);gap:var(--sp-5)">
+          <div class="shadow-box" style="box-shadow:var(--shadow);border:1px solid var(--line)">--shadow</div>
+          <div class="shadow-box" style="box-shadow:var(--shadow-2)">--shadow-2</div>
+        </div>
+        <p class="hint">Высота: кнопка <code>--h-md</code> 40 px на сенсорных экранах и 36 px с мышью, поле <code>--h-input</code> 48/44 px, главная кнопка 52/46 px. Зона нажатия — не меньше 44 px. Шрифт в полях — 16 px везде.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Кнопки</h2>
+    <div class="ds-card">
+      <div class="stack">
+        <button class="btn primary">Добавить в Базу</button>
+        <button class="btn wa"><svg data-ic="wa"></svg>Напомнить</button>
+        <button class="btn"><svg data-ic="phone"></svg></button>
+        <button class="btn ok"><svg data-ic="check"></svg>Напомнили</button>
+        <button class="btn">Думает</button>
+        <button class="btn danger">Отказ</button>
+        <button class="btn ghost">Отменить</button>
+        <button class="btn primary" disabled>Выберите время</button>
+        <button class="btn danger-solid">Удалить</button>
+      </div>
+      <div style="margin-top:var(--sp-4);max-width:420px"><button class="btn primary lg">Записать: сегодня, 16:00 · Артур</button></div>
+      <div class="stack" style="margin-top:var(--sp-4)">
+        <button class="icon-btn" aria-label="Обновить"><svg data-ic="refresh"></svg></button>
+        <button class="link-btn"><svg data-ic="task"></svg>Вставить из буфера</button>
+        <span class="badge">3</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Поля и выбор</h2>
+    <div class="two">
+      <div class="ds-card">
+        <div class="field" style="margin-top:0"><div class="lbl-row"><label for="d1">Телефон / WhatsApp</label><button type="button" class="link-btn"><svg data-ic="task"></svg>Вставить из буфера</button></div>
+          <input class="input" id="d1" type="tel" inputmode="tel" placeholder="0555 123 456"></div>
+        <div class="field"><label for="d2">Имя ребёнка</label><input class="input" id="d2" value="Айгүл"></div>
+        <div class="field"><label for="d3">Комментарий</label><textarea class="input" id="d3" placeholder="Необязательно"></textarea></div>
+        <div class="warnbox">Уже в Базе: Айгүл, 5 кл — преподаватель Артур (учится)</div>
+        <div class="warnbox errbox">Нет связи с сервером. Проверьте интернет</div>
+        <div class="toolbar" style="margin-top:var(--sp-4)"><label class="search"><svg data-ic="search"></svg><input placeholder="Имя или телефон"></label><button class="toggle on">Отчёт</button></div>
+      </div>
+      <div class="ds-card">
+        <div class="field" style="margin-top:0"><span class="lbl">Класс</span><div class="chips" id="grades"></div></div>
+        <div class="field"><span class="lbl">Формат</span><div class="seg"><label class="chip"><input type="radio" name="fmt" checked><span>Офлайн</span></label><label class="chip"><input type="radio" name="fmt"><span>Онлайн</span></label></div></div>
+        <div class="field"><span class="lbl">Преподаватель</span><div class="chips" id="teachers"></div></div>
+        <div class="field"><span class="lbl">Время · ★ — в группе уже есть 7 кл</span>
+          <div class="slots">
+            <button type="button" class="slot free"><b>14:00</b><small>Свободно</small></button>
+            <button type="button" class="slot group match"><b>15:00</b><small>Гр. есть места: 4 чел.</small><small class="mt">★ есть 7 кл</small></button>
+            <button type="button" class="slot group sel"><b>16:00</b><small>Гр. есть места: 2 чел.</small></button>
+            <button type="button" class="slot busy"><b>17:00</b><small>Инд: 1 чел.</small></button>
+            <button type="button" class="slot free"><b>18:00</b><small>Свободно</small><small class="tr">пробный: Ислам (6 кл)</small></button>
+            <button type="button" class="slot off" disabled><b>19:00</b><small>не работает</small></button>
+          </div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Статусы</h2>
+    <p class="ds-sub">Приглушённые: зелёный — готово и оплачено, охра — скоро оплата, кирпичный — долг и просрочено, сине-серый — заморозка.</p>
+    <div class="ds-card stack">
+      <span class="pill green"><svg data-ic="check"></svg>Записался</span><span class="pill amber">Скоро оплата</span><span class="pill red">Долг 6&nbsp;000</span>
+      <span class="pill info"><svg data-ic="snow"></svg>Заморозка</span><span class="pill">Думает</span><span class="pill accent">главный</span><span class="pill red"><svg data-ic="clock"></svg>вчера, 12:00</span>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Списки</h2>
+    <div class="two">
+      <div>
+        <div class="section-h"><h2>Просрочено</h2><span class="count">2</span></div>
+        <div class="list">
+          <div class="row"><button class="check" aria-label="Готово"><svg data-ic="check" data-sw="3"></svg></button><div class="main">
+            <div class="title">Добавить в «Базу учеников» и в расписание</div>
+            <div class="meta"><a>Эльдана, 4 кл</a> · <span class="pill red"><svg data-ic="clock"></svg>вчера, 12:00</span></div>
+            <div class="actions"><button class="btn primary">Добавить в Базу</button><a class="btn wa"><svg data-ic="wa"></svg></a><a class="btn"><svg data-ic="phone"></svg></a></div></div></div>
+          <div class="row done"><button class="check on" aria-label="Готово"><svg data-ic="check" data-sw="3"></svg></button><div class="main">
+            <div class="title">Перезвонить после пробного</div><div class="meta"><a>Мирлан, 9 кл</a> · Билал</div></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="section-h"><h2>Пробные сегодня</h2><span class="count">1/2 напомнили</span></div>
+        <div class="list">
+          <div class="row has-menu"><button class="row-menu" aria-label="Ещё"><svg data-ic="more"></svg></button><div class="time-col">16:00</div><div class="main">
+            <div class="title"><span class="t-inline">16:00</span><a>Ислам</a> <span class="pill">6 кл</span></div>
+            <div class="meta">Артур · Офлайн · 0700 000 201</div>
+            <div class="actions"><a class="btn wa"><svg data-ic="wa"></svg>Напомнить</a><a class="btn"><svg data-ic="phone"></svg></a><button class="btn ok"><svg data-ic="check"></svg>Напомнили</button></div></div></div>
+          <div class="row has-menu done"><button class="row-menu" aria-label="Ещё"><svg data-ic="more"></svg></button><div class="time-col">17:00</div><div class="main">
+            <div class="title"><span class="t-inline">17:00</span><a>Бекжан</a> <span class="pill">8 кл</span></div>
+            <div class="meta">Дмитрий · Офлайн</div>
+            <div class="actions"><span class="pill green"><svg data-ic="check"></svg> напомнили</span><button class="btn ghost">Отменить</button></div></div></div>
+        </div>
+        <div class="list" style="margin-top:var(--sp-3)"><div class="empty"><span class="empty-ic"><svg data-ic="check"></svg></span>На сегодня задач нет</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>Навигация и уведомления</h2>
+    <div class="two">
+      <aside class="ds-side">
+        <div class="brand"><span class="mark"><svg viewBox="0 0 210.9 269">
+  <path class="lg-f" d="M6.5 223.3L6.5 105.4C6.5 50.9 50.9 6.5 105.4 6.5C160 6.5 204.3 50.9 204.3 105.4L204.3 223.3L105.5 262L6.5 223.3L6.5 223.3L6.5 223.3"/>
+  <path class="lg-o" d="M105.4 0C77.3 0 50.8 11 30.9 30.9C11 50.8 0 77.3 0 105.4L0 227.8L8.3 231L100.7 267.2L105.5 269L110.2 267.2L202.6 231L210.9 227.8L210.9 105.4C210.9 77.3 199.9 50.8 180 30.9C160.1 11 133.6 0 105.4 0L105.4 0M105.4 13C156.5 13 197.8 54.4 197.8 105.4L197.8 218.9L105.5 255L13 218.9L13 105.4C13 54.4 54.4 13 105.4 13"/>
+  <path class="lg-o" d="M105.4 119.4C111.2 119.4 115.2 117.9 118.8 115.2L118.8 13.9C114.5 13.3 110 13 105.4 13C100.9 13 96.4 13.3 92 13.9L92 115.2C95.7 117.9 99.6 119.4 105.4 119.4L105.4 119.4"/>
+  <path class="lg-o" d="M105.4 147.4C100.4 147.4 96 146.8 92 145.7L92 253.4L105.4 259L118.8 253.4L118.8 145.7C114.8 146.8 110.4 147.4 105.4 147.4L105.4 147.4L105.4 147.4"/>
+  <path class="lg-s" d="M197.7 112.8C197.8 111.5 197.8 110.2 197.8 108.8C197.8 108.5 197.8 108.2 197.8 108C190.6 102.4 181.1 97.7 167.7 97.7C146.6 97.7 135.3 109.1 127.1 117.4C124.1 120.5 121.5 123.1 118.8 125.1L118.8 155.1C131.6 151.6 139.7 143.4 145.9 137.1C153.2 129.7 157.6 125.3 167.7 125.3C177.7 125.3 182.1 129.7 189.4 137.1C191.8 139.6 194.6 142.4 197.8 145.1L197.8 112.8L197.7 112.8"/>
+  <path class="lg-s" d="M43.2 125.3C53.2 125.3 57.6 129.7 64.9 137.1C71.2 143.4 79.2 151.6 92 155.1L92 125.1C89.3 123.1 86.8 120.5 83.7 117.4C75.5 109.1 64.2 97.7 43.2 97.7C29.7 97.7 20.3 102.4 13 107.9C13 108.2 13 108.5 13 108.8C13 110.2 13.1 111.5 13.1 112.8L13 112.8L13 145C16.2 142.3 19 139.6 21.5 137.1C28.7 129.7 33.1 125.3 43.2 125.3L43.2 125.3"/>
+  <path class="lg-o" d="M197.7 101.2C197.8 99.9 197.8 98.5 197.8 97.2C197.8 96.9 197.8 96.6 197.8 96.3C190.6 90.8 181.1 86.1 167.7 86.1C146.6 86.1 135.3 97.5 127.1 105.8C124.1 108.9 121.5 111.5 118.8 113.4L118.8 143.4C131.6 139.9 139.7 131.8 145.9 125.4C153.2 118.1 157.6 113.7 167.7 113.7C177.7 113.7 182.1 118.1 189.4 125.4C191.8 128 194.6 130.7 197.8 133.4L197.8 101.2L197.7 101.2"/>
+  <path class="lg-o" d="M43.2 113.7C53.2 113.7 57.6 118.1 64.9 125.5C71.2 131.8 79.2 139.9 92 143.4L92 113.5C89.3 111.5 86.8 108.9 83.7 105.8C75.5 97.5 64.2 86.1 43.2 86.1C29.7 86.1 20.3 90.8 13 96.3C13 96.6 13 96.9 13 97.2C13 98.5 13.1 99.9 13.1 101.2L13 101.2L13 133.4C16.2 130.7 19 127.9 21.5 125.4C28.7 118.1 33.1 113.7 43.2 113.7L43.2 113.7"/>
+  <path class="lg-o" d="M92 110.6L92 146C96 147.2 100.4 148 105.4 148C110.4 148 114.8 147.2 118.8 146L118.8 110.5C115.2 113.7 111.2 115.5 105.4 115.5C99.6 115.5 95.7 113.7 92 110.6L92 110.6"/>
+</svg></span><span>Эспада CRM</span></div>
+        <button class="btn primary side-new"><svg data-ic="plus" data-sw="2.4"></svg>Новый пробный<kbd>N</kbd></button>
+        <button class="nav-item on"><svg data-ic="today"></svg><span>Сегодня</span><span class="badge" style="margin-left:auto">3</span></button>
+        <button class="nav-item"><svg data-ic="trial"></svg><span>Пробные</span></button>
+        <button class="nav-item"><svg data-ic="users"></svg><span>Ученики</span></button>
+        <button class="nav-item"><svg data-ic="tasks"></svg><span>Задачи</span></button>
+      </aside>
+      <div>
+        <nav class="tabbar ds-tabbar">
+          <button class="tab on"><svg data-ic="today"></svg><span>Сегодня</span></button>
+          <button class="tab"><svg data-ic="trial"></svg><span>Пробные</span></button>
+          <button class="tab"><svg data-ic="users"></svg><span>Ученики</span></button>
+          <button class="tab"><svg data-ic="tasks"></svg><span>Задачи</span></button>
+          <button class="tab"><svg data-ic="more"></svg><span>Ещё</span></button>
+        </nav>
+        <div style="display:grid;gap:8px;margin-top:var(--sp-4)">
+          <div class="toast"><i class="t-ic"><svg data-ic="check" data-sw="3"></svg></i><span>Записали Ислама на сегодня, 16:00</span><button>Отменить</button></div>
+          <div class="toast err"><i class="t-ic"><svg data-ic="x" data-sw="3"></svg></i><span>Не удалось сохранить</span><button>Повторить</button></div>
+        </div>
+        <div class="menu" style="margin-top:var(--sp-4)">
+          <button><svg data-ic="edit"></svg>Изменить</button>
+          <button><svg data-ic="refresh"></svg>Перенести</button>
+          <button class="danger"><svg data-ic="trash"></svg>Удалить</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+const ICONS = {"plus": "<path d=\"M12 5v14M5 12h14\"/>", "check": "<path d=\"M5 12.5l4.2 4.2L19 7\"/>", "wa": "<path d=\"M4.2 19.8l1.2-3.6A8.2 8.2 0 1 1 8.2 19z\"/><path d=\"M9.4 8.6c-.3 2.9 3 6.3 6 6l.7-1.6-1.8-.9-.9.8c-1-.4-1.9-1.3-2.3-2.3l.8-.9-.9-1.8z\"/>", "phone": "<path d=\"M5.2 4h3.2l1.6 4-2 1.3a10.5 10.5 0 0 0 6.7 6.7l1.3-2 4 1.6v3.2a1.6 1.6 0 0 1-1.7 1.6A16.2 16.2 0 0 1 3.6 5.7 1.6 1.6 0 0 1 5.2 4z\"/>", "clock": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "more": "<circle cx=\"5.5\" cy=\"12\" r=\"1.6\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\"/><circle cx=\"18.5\" cy=\"12\" r=\"1.6\"/>", "x": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "refresh": "<path d=\"M19.5 12a7.5 7.5 0 1 1-2.2-5.3\"/><path d=\"M19.6 4.2v4.6H15\"/>", "today": "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"16\" rx=\"3\"/><path d=\"M8 2.8v3.4M16 2.8v3.4M3.5 9.5h17M8.6 14.6l2.2 2.2 4.6-4.6\"/>", "trial": "<rect x=\"3.5\" y=\"4.5\" width=\"17\" height=\"16\" rx=\"3\"/><path d=\"M8 2.8v3.4M16 2.8v3.4M3.5 9.5h17M12 12.5v5M9.5 15h5\"/>", "users": "<circle cx=\"9\" cy=\"8.5\" r=\"3.4\"/><path d=\"M2.8 19.5c1-3.2 3.4-5 6.2-5s5.2 1.8 6.2 5\"/><path d=\"M15.2 5.4a3.4 3.4 0 0 1 0 6.3M17.6 14.8c1.7.7 2.9 2.3 3.6 4.7\"/>", "tasks": "<path d=\"M10 6h10M10 12h10M10 18h10\"/><path d=\"M3.6 6.2l1.4 1.4L7.6 5M3.6 12.2l1.4 1.4 2.6-2.6M3.6 18.2l1.4 1.4 2.6-2.6\"/>", "chart": "<path d=\"M4 20h16\"/><path d=\"M7 16.5v-5M12 16.5V7M17 16.5v-8.5\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"M20 20l-4.2-4.2\"/>", "chev": "<path d=\"M7 10l5 5 5-5\"/>", "task": "<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2.5\"/><path d=\"M9 4.5V3h6v1.5M8.5 11h7M8.5 15h4\"/>", "user": "<circle cx=\"12\" cy=\"8.5\" r=\"3.8\"/><path d=\"M4.5 20c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5\"/>", "snow": "<path d=\"M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9\"/><path d=\"M9.6 4.6L12 7l2.4-2.4M9.6 19.4L12 17l2.4 2.4\"/>", "board": "<rect x=\"3.5\" y=\"4\" width=\"5\" height=\"16\" rx=\"1.6\"/><rect x=\"9.5\" y=\"4\" width=\"5\" height=\"11\" rx=\"1.6\"/><rect x=\"15.5\" y=\"4\" width=\"5\" height=\"7\" rx=\"1.6\"/>", "trash": "<path d=\"M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5L17.5 7M10.2 11v6M13.8 11v6\"/>", "edit": "<path d=\"M4 20h4L19 9l-4-4L4 16z\"/><path d=\"M13.5 6.5l4 4\"/>"};
+document.querySelectorAll('svg[data-ic]').forEach((s) => {
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', s.dataset.sw || '1.9'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
+  s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[s.dataset.ic] || '';
+});
+const grades = ['2','3','4','5','6','7','8','9','10','11'];
+document.getElementById('grades').innerHTML = grades.map((g) => `<label class="chip sq"><input type="radio" name="gr" ${g === '7' ? 'checked' : ''}><span>${g}</span></label>`).join('');
+document.getElementById('teachers').innerHTML = ['Артур','Билал','Дмитрий','Алтынай','Алинур','Акбар'].map((t, i) => `<label class="chip"><input type="radio" name="tc" ${i === 0 ? 'checked' : ''}><span>${t}</span></label>`).join('');
+
+const SEM = [['--bg','фон'],['--card','карточка'],['--card-2','тихая подложка'],['--line','разделитель'],['--line-strong','рамка поля'],['--text','текст'],['--muted','вторичный текст'],['--faint','значки, неактивное'],
+  ['--accent','главный'],['--accent-soft','тональный'],['--link','ссылки, фокус'],['--green','готово'],['--amber','внимание'],['--red','долг, ошибка'],['--info','заморозка'],
+  ['--nav-bg','меню, панель'],['--hero-bg','блок «Сегодня»'],['--wave-1','волна']];
+const PRIM = ['--green-950','--green-900','--green-800','--green-700','--green-600','--green-300','--green-200','--green-100','--sage-500','--sage-400','--sage-300','--sage-200','--cream-50','--cream-100','--cream-200','--cream-300','--cream-400','--ink-900','--ink-600','--ink-500'];
+const NEED = { '--faint': 3, '--line-strong': 3, '--accent': 3, '--green': 4.5, '--amber': 4.5, '--red': 4.5, '--info': 4.5, '--link': 4.5, '--text': 4.5, '--muted': 4.5 };
+const lum = (c) => { const m = c.match(/\d+(\.\d+)?/g).map(Number); const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
+  return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
+const probe = document.createElement('i'); document.body.appendChild(probe);
+const rgb = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+const hex = (c) => '#' + c.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('').toUpperCase();
+function draw() {
+  const card = rgb('--card');
+  document.getElementById('swatches').innerHTML = SEM.map(([v, n]) => {
+    const c = rgb(v); const a = lum(c), b = lum(card); const cr = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    const need = NEED[v];
+    return `<div class="sw"><i style="background:var(${v})"></i><div><b>${n}</b><code>${v}</code><br><code>${hex(c)}</code>${need ? ` · <span class="${cr >= need ? 'ok-cr' : 'bad-cr'}">${cr.toFixed(1)}:1</span>` : ''}</div></div>`;
+  }).join('');
+  document.getElementById('prims').innerHTML = PRIM.map((v) => `<div class="sw"><i style="background:var(${v});height:44px"></i><div><code>${v}</code><br><code>${hex(rgb(v))}</code></div></div>`).join('');
+}
+draw();
+const TS = [['--fs-display','Эспада — 6 000 сом', 400], ['--fs-h1','Сегодня', 400], ['--fs-h2','Запись на пробный', 400], ['--fs-h3','Пробные сегодня', 400],
+  ['--fs-body','Добавить в «Базу учеников» и в расписание', 400], ['--fs-body','Артур · Офлайн · 0700 000 201', 300], ['--fs-small','Подпись, вторичный текст', 300], ['--fs-caption','Подсказка под полем', 300], ['--fs-micro','МЕТКА · 6 кл', 400]];
+document.getElementById('typescale').innerHTML = TS.map(([v, t, w]) => `<div class="type-row"><code>${v} · ${w}<br>${getComputedStyle(document.documentElement).getPropertyValue(v).trim()}</code><div style="font-size:var(${v});font-weight:${w};line-height:1.2${w === 300 && v !== '--fs-body' ? ';color:var(--muted)' : ''}">${t}</div></div>`).join('');
+document.getElementById('spacing').innerHTML = '<div class="lbl" style="font-size:var(--fs-caption);color:var(--muted);margin-bottom:6px">Шаг 4 px</div>' +
+  [1,2,3,4,5,6,8,10,12,16].map((n) => `<div class="scale-row"><code style="width:58px">--sp-${n}</code><i style="width:var(--sp-${n})"></i><span>${getComputedStyle(document.documentElement).getPropertyValue('--sp-' + n).trim()}</span></div>`).join('');
+document.getElementById('radii').innerHTML = ['--r-xs','--r-sm','--r-md','--r-lg','--r-xl'].map((v) => `<div class="rad" style="border-radius:var(${v})">${v.slice(4)} ${getComputedStyle(document.documentElement).getPropertyValue(v).trim()}</div>`).join('');
+document.querySelectorAll('input[name="th"]').forEach((r) => r.addEventListener('change', () => {
+  if (r.value) document.documentElement.dataset.theme = r.value; else delete document.documentElement.dataset.theme;
+  draw();
+}));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+</script>
+</body>
+</html>

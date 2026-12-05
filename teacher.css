@@ -7,16 +7,16 @@
 .wk { display: flex; align-items: stretch; gap: 4px; margin-top: 8px; }
 .wk-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .wk-day {
-  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; border-radius: var(--r-md);
   background: var(--card); border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit;
   transition: background-color .2s ease, color .2s ease, transform .15s ease;
 }
-.wk-day span { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.wk-day span { font-size: 11px; font-weight: var(--fw-regular); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .wk-day b { font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .wk-day i { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
 .wk-day i.has { background: var(--faint); }
 .wk-day i.warn { background: var(--red); }
-.wk-day.today b { color: var(--accent); }
+.wk-day.today b { color: var(--link); }
 .wk-day.off { opacity: .55; }
 .wk-day.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); opacity: 1; }
 .wk-day.on span, .wk-day.on b { color: var(--accent-ink); }
@@ -63,28 +63,26 @@
 /* ---------- Ученики ---------- */
 .ava-s {
   width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 16px;
+  background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-regular); font-size: 16px;
 }
-:root[data-skin="brand"] .ava-s { background: var(--e-lime); color: var(--e-dark); }
 .t-pay { margin-top: 5px !important; }
 .t-pay .pill { margin-right: 2px; }
 .t-gone { width: 100%; }
 .att-hist { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px; }
 .ah {
   display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px 0 8px; border-radius: 14px;
-  font-size: 13px; font-weight: 600;
+  font-size: 13px; font-weight: var(--fw-regular);
 }
 .ah svg { width: 14px; height: 14px; }
-.ah.fz { background: var(--accent-soft); color: var(--accent); }
+.ah.fz { background: var(--info-soft); color: var(--info); }
 .ah button { display: grid; place-items: center; width: 20px; height: 20px; margin: 0 -4px 0 2px; border-radius: 50%; color: inherit; background: transparent; border: 0; }
 .ah button svg { width: 12px; height: 12px; }
-:root[data-skin="brand"] .ah.fz { background: var(--e-lime); color: var(--e-dark); }
 
 /* ---------- Менеджер смотрит кабинет ---------- */
 .preview-bar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .preview-bar button {
   display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border-radius: 13px;
-  background: var(--card); color: var(--text); border: 0; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  background: var(--card); color: var(--text); border: 0; font: inherit; font-size: 12.5px; font-weight: var(--fw-semi); cursor: pointer;
 }
 .preview-bar button svg { width: 13px; height: 13px; }
 .tb-row > .btn + .btn { margin-left: -4px; }
@@ -105,8 +103,7 @@
 
 /* ---------- Ученик: статус, заморозки ---------- */
 .t-status .chip-btn { flex: 1; justify-content: center; border: 0; background: transparent; height: 36px; border-radius: 9px; }
-.t-status .chip-btn.on { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
-:root[data-skin="brand"] .t-status .chip-btn.on { background: var(--accent); color: var(--accent-ink); }
+.t-status .chip-btn.on { background: var(--accent); color: var(--accent-ink); }
 .chips .chip-btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .fz-count { display: flex; align-items: center; gap: 8px; }
 .fz-count .btn { width: 34px; padding: 0; font-size: 18px; }
@@ -122,13 +119,12 @@
 .section-h .link svg { width: 15px; height: 15px; }
 
 /* ---------- Зарплата ---------- */
-.t-week { margin: 12px 4px 0; font-weight: 650; color: var(--muted); font-size: 14px; }
-.zp-sum { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; align-self: center; }
+.t-week { margin: 12px 4px 0; font-weight: var(--fw-regular); color: var(--muted); font-size: 14px; }
+.zp-sum { flex: none; font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; align-self: center; }
 .quick.t3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .zp-hello .zp-total { grid-column: span 2; }
 .zp-hello .stat b, .stat.sm b { white-space: nowrap; }
-.stat.sm b { font-size: 19px; }
-:root[data-skin="brand"] .stat.sm b { font-size: 20px; }
+.stat.sm b { font-size: 20px; }
 
 /* ---------- Компьютер: колонки вместо растянутого телефонного списка ---------- */
 .desk-only { display: none; }
@@ -137,7 +133,7 @@
   .wk { max-width: 860px; }
   .wk-day { padding: 8px 0 9px; gap: 2px; }
   .wk-day i.has { background: transparent; }
-  .wk-day small { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+  .wk-day small { display: block; font-size: 11.5px; font-weight: var(--fw-regular); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
   .wk-day.on small { color: var(--accent-ink); opacity: .75; }
   .wk-day.off small { visibility: hidden; }
   .t-cols > * { max-width: 760px; min-width: 0; }
@@ -175,17 +171,16 @@
 .st-filters { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .st-filters .seg { max-width: 520px; }
 .st-teachers .chip-btn { flex: none; }
-.chip-btn small { font-size: 12px; font-weight: 600; opacity: .6; margin-left: 3px; }
+.chip-btn small { font-size: 12px; font-weight: var(--fw-regular); opacity: .6; margin-left: 3px; }
 .chips .chip-btn.on small { opacity: .8; }
 
 .ar-date { display: flex !important; flex-direction: column; align-items: center; line-height: 1.1; }
 .ar-date b { font-size: 17px; font-variant-numeric: tabular-nums; }
-.ar-date span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.ar-date span { font-size: 11.5px; color: var(--muted); font-weight: var(--fw-regular); }
 .ar-more { margin-top: 10px; }
 .ar-link { margin: 14px 4px 0; }
 .table tr.tap { cursor: pointer; }
-.table tr.on td { color: var(--accent); font-weight: 700; }
-:root[data-skin="brand"] .table tr.on td { color: var(--green); }
+.table tr.on td { color: var(--link); font-weight: var(--fw-semi); }
 
 @media (min-width: 1000px) {
   .view-trials .toolbar, .view-students .toolbar { max-width: 860px; }
@@ -214,7 +209,7 @@
 .ar-bl { display: flex; align-items: baseline; gap: 10px; font-size: 15px; }
 .ar-bl span { flex: 1; min-width: 0; }
 .ar-bl b { font-variant-numeric: tabular-nums; }
-.ar-bl small { min-width: 40px; text-align: right; color: var(--muted); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ar-bl small { min-width: 40px; text-align: right; color: var(--muted); font-size: 12.5px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 .ar-track { height: 6px; margin-top: 7px; border-radius: 3px; background: var(--card-2); overflow: hidden; }
 .ar-track i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .ar-track i.green { background: var(--green); }
@@ -224,7 +219,7 @@
 .ar-sub { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
 .ar-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .ar-table th, .ar-table td { white-space: nowrap; }
-.ar-table tfoot td { font-weight: 700; border-top: 1px solid var(--line); }
+.ar-table tfoot td { font-weight: var(--fw-semi); border-top: 1px solid var(--line); }
 .view-trials .toolbar .toggle { flex: none; white-space: nowrap; }
 .view-trials .toolbar .search { min-width: 0; }
 /* на телефоне новый пробный — круглой «+» внизу, а в строке поиска места только на «Отчёт» */
@@ -244,6 +239,5 @@
 /* Прошедший пробный в кабинете: вся карточка открывает итог и отзыв */
 .t-trial.tap { cursor: pointer; transition: opacity .15s ease; }
 .t-trial.tap:active { opacity: .7; }
-.t-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; cursor: pointer; white-space: nowrap; }
-:root[data-skin="brand"] .t-phone { color: var(--green); }
+.t-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-weight: var(--fw-regular); cursor: pointer; white-space: nowrap; }
 .t-phone svg { width: 13px; height: 13px; }

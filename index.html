@@ -7,8 +7,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Эспада">
-  <meta name="theme-color" content="#F5F7F5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#001509" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F3F0E8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#07140F" media="(prefers-color-scheme: dark)">
   <meta name="robots" content="noindex">
   <meta name="description" content="База учеников, пробные занятия и задачи для менеджеров центра математики «Эспада»">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -17,14 +17,15 @@
   <link rel="preconnect" href="https://espada-fast.iaiaiaiaqe89.workers.dev" crossorigin>
   <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=48">
-  <link rel="stylesheet" href="brand.css?v=48">
-  <link rel="stylesheet" href="motion.css?v=48">
-  <link rel="stylesheet" href="teacher.css?v=48">
-  <link rel="stylesheet" href="director.css?v=48">
+  <!-- шрифты свои, без Google: основной текст (300) и заголовки (400) грузятся сразу -->
+  <link rel="preload" href="fonts/gros-ventre-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/gros-ventre-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="tokens.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="brand.css?v=49">
+  <link rel="stylesheet" href="motion.css?v=49">
+  <link rel="stylesheet" href="teacher.css?v=49">
+  <link rel="stylesheet" href="director.css?v=49">
   <script>
     /* Оформление применяем до отрисовки, чтобы не мигало */
     try {
@@ -39,10 +40,10 @@
   <div id="app"></div>
   <div id="sheets"></div>
   <div id="toast"></div>
-  <script src="demo.js?v=48"></script>
-  <script src="teacher.js?v=48"></script>
-  <script src="students.js?v=48"></script>
-  <script src="director.js?v=48"></script>
-  <script src="app.js?v=48"></script>
+  <script src="demo.js?v=49"></script>
+  <script src="teacher.js?v=49"></script>
+  <script src="students.js?v=49"></script>
+  <script src="director.js?v=49"></script>
+  <script src="app.js?v=49"></script>
 </body>
 </html>
