@@ -36,7 +36,7 @@
 .dr-week-h.tap { cursor: pointer; padding-bottom: 11px; }
 .dr-week-h .pill svg { width: 11px; height: 11px; }
 .dr-fold { display: inline-flex; color: var(--faint); }
-.dr-fold svg { width: 15px; height: 15px; transform: rotate(-90deg); transition: transform .2s ease; }
+.dr-fold svg { width: 15px; height: 15px; transform: rotate(-90deg); transition: transform var(--dur-2) var(--ease-out); }
 .dr-fold.open svg { transform: none; }
 .dr-paid { flex: none; }
 .dr-paid svg { width: 15px; height: 15px; }

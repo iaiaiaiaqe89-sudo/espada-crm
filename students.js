@@ -351,7 +351,7 @@ function viewStudents() {
   const frozen = all.filter((s) => s.status === 'Заморозка');
   const debt = live.reduce((n, s) => n + (s.debt > 0 ? s.debt : 0), 0);
   const stat = (n, forms, f, warn, cls = '') => `<button type="button" class="stat ${warn ? 'warn' : ''} ${cls}" data-act="stFilter" data-v="${f}">
-    <b>${n}</b><span>${typeof forms === 'string' ? forms : plural(n, forms)}</span></button>`;
+    <b>${SM.list ? n : SK_NUM}</b><span>${typeof forms === 'string' ? forms : plural(n, forms)}</span></button>`;
   const teachers = (SM.meta && SM.meta.teachers) || [...new Set(all.map((s) => s.teacher))];
   const counts = (t) => all.filter((s) => s.teacher === t && s.status !== 'Выбыл').length;
   return `<div class="hello">
@@ -417,7 +417,7 @@ function arRow(x) {
   const pill = x.result ? `<span class="pill ${RES_CLS[x.result] || ''}">${esc(x.result)}</span>`
     : x.date < t ? '<span class="pill red">нет итога</span>' : x.date === t ? '<span class="pill amber">сегодня</span>'
       : x.date === tm ? '<span class="pill">завтра</span>' : '<span class="pill">впереди</span>';
-  return `<div class="row tap" data-act="arOpen" data-row="${x.row}">
+  return `<div class="row tap ${isTmp(x.row) ? 'pending' : ''}" data-act="arOpen" data-row="${x.row}">
     <div class="time-col ar-date"><b>${parseD(x.date).getDate()}</b><span>${MON[parseD(x.date).getMonth()]}</span></div>
     <div class="main">
       <div class="title">${x.name ? esc(x.name) : NONAME} ${x.grade ? `<span class="pill">${esc(gr(x.grade))}</span>` : ''} ${pill}
@@ -664,7 +664,7 @@ function viewTrials() {
   const upcomingCount = (AR.list || []).filter((x) => x.date >= t && !x.result && (!AR.teacher || x.teacher === AR.teacher)).length;
   const teachers = [...new Set([...(S.d.teachers || []), ...(AR.list || []).map((x) => x.teacher).filter(Boolean)])];
   const stat = (n, label, res, warn, cls = '') => `<button type="button" class="stat ${warn ? 'warn' : ''} ${cls}" data-act="arResult" data-v="${res}">
-    <b>${n}</b><span>${label}</span></button>`;
+    <b>${AR.list ? n : SK_NUM}</b><span>${label}</span></button>`;
   const byT = teachers.map((tc) => [tc, arCount(list.filter((x) => x.teacher === tc))]).filter(([, v]) => v.n);
   const months = [];
   for (let i = 0; i < 6; i++) {

@@ -294,7 +294,7 @@ function viewDir() {
     </div>`;
   if (!d) {
     return tabs + `<section class="section"><div class="list">${DR.err ? emptyState(DR.err, 'alert') + `<div class="actions" style="padding:0 14px 14px"><button class="btn" data-act="drReload">Попробовать снова</button></div>`
-      : loadingState('Собираю финансы и показатели… В первый раз — до минуты: создаётся таблица «Эспада — Финансы»')}</div></section>`;
+      : loadingState('Собираю финансы и показатели… В первый раз — до минуты: создаётся таблица «Эспада — Финансы»', { text: true })}</div></section>`;
   }
   const body = { over: drOverview, fin: drFinance, team: drTeam, grow: drGrow }[DR.sec] || drOverview;
   return tabs + body();

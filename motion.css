@@ -1,7 +1,10 @@
 /* =====================================================================
-   Движение, блюр и полировка. Работает в обоих оформлениях.
-   Длительности и кривые — из tokens.css. Если в системе включено
-   «Уменьшение движения», анимации отключаются.
+   Движение, стекло и полировка. Работает в обоих оформлениях.
+   Правила: длительность 150–350 мс (токены --dur-*), анимируются только
+   transform и opacity — цвет, фон, рамка и размеры меняются мгновенно.
+   Исключения: бесконечные индикаторы загрузки (спиннер, полоса, скелетон)
+   и медленные фирменные волны — они тоже двигаются только через transform.
+   Если в системе включено «Уменьшение движения», анимации отключаются.
    ===================================================================== */
 
 /* ---------------------------------------------------------------- мелочи */
@@ -25,13 +28,11 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .seg .chip input:checked + span, .seg .chip.on span { color: var(--text); }
 .t-ic { font-style: normal; }
 
-/* Значок «нет данных» и загрузка */
+/* Значок «нет данных»; крутилка — в уведомлении «Сохраняю…» */
 .empty { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 22px 16px; }
 .empty-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--link); }
 .empty-ic svg { width: 20px; height: 20px; }
 .spinner { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--link); animation: spin .8s linear infinite; }
-.loading-hint { display: flex; align-items: center; gap: 10px; margin: 0 4px; }
-.loading-hint .spinner { width: 16px; height: 16px; border-width: 2px; }
 
 /* «Показать все» в длинных списках */
 .more-btn { display: flex; width: 100%; align-items: center; justify-content: center; gap: 6px; min-height: 48px;
@@ -75,15 +76,14 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 }
 
 /* ---------------------------------------------------------------- отклик на нажатие и наведение */
-.btn, .chip span, .chip-btn, .toggle, .icon-btn, .quick button, .stat, .fab, .slot, .more-btn, .menu button {
-  transition: transform .16s var(--ease-out), background-color .22s ease, border-color .22s ease, color .22s ease,
-    box-shadow .22s ease, filter .2s ease, opacity .2s ease;
+.btn, .chip span, .chip-btn, .toggle, .icon-btn, .quick button, .stat, .slot, .more-btn, .menu button {
+  transition: transform var(--dur-1) var(--ease-out);
 }
 .btn:active:not(:disabled), .chip:active span, .chip-btn:active, .toggle:active, .icon-btn:active, .quick button:active,
 .stat:active, .slot:active:not(:disabled), .more-btn:active { transform: scale(.96); }
 .fab:active { transform: scale(.9); }
 .menu button:active, .more-btn:active { background: var(--card-2); }
-.title.tap, .row a { transition: opacity .15s ease; }
+.title.tap, .row a { transition: opacity var(--dur-1) ease; }
 .title.tap:active, .row a:active { opacity: .6; }
 @media (hover: hover) and (pointer: fine) {
   .icon-btn:hover { background: var(--card-2); }
@@ -92,38 +92,63 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
   .seg .chip span:hover { color: var(--text); }
   .menu button:hover, .more-btn:hover { background: var(--card-2); }
   .quick button:hover { transform: translateY(-1px); }
-  .stat:hover { filter: brightness(1.04); }
   .fab:hover { transform: scale(1.05); }
   .slot:not(:disabled):hover { border-color: color-mix(in srgb, var(--text) 30%, var(--line)); }
   .toast button:hover { text-decoration: underline; }
 }
 
 /* ---------------------------------------------------------------- переходы между вкладками */
-@keyframes v-in-left { from { opacity: 0; transform: translateX(24px); } }
-@keyframes v-in-right { from { opacity: 0; transform: translateX(-24px); } }
+/* Запасной вариант для браузеров без View Transitions (классы enter-*); основной — ниже, через ::view-transition */
+@keyframes v-in-left { from { opacity: 0; transform: translateX(18px); } }
+@keyframes v-in-right { from { opacity: 0; transform: translateX(-18px); } }
 @keyframes v-in-fade { from { opacity: 0; } }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-#view.enter-left { animation: v-in-left .4s var(--ease-out) backwards; }
-#view.enter-right { animation: v-in-right .4s var(--ease-out) backwards; }
-#view.enter-fade { animation: v-in-fade .35s ease backwards; }
-.rise { animation: rise .5s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 32ms); }
+@keyframes v-out-left { to { opacity: 0; transform: translateX(-18px); } }
+@keyframes v-out-right { to { opacity: 0; transform: translateX(18px); } }
+@keyframes v-out-fade { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+#view.enter-left { animation: v-in-left var(--dur-3) var(--ease-out) backwards; }
+#view.enter-right { animation: v-in-right var(--dur-3) var(--ease-out) backwards; }
+#view.enter-fade { animation: v-in-fade var(--dur-2) ease backwards; }
+.rise { animation: rise var(--dur-3) var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
+
+/* View Transitions (Chrome 111+, Safari 18+): браузер снимает старый экран и плавно меняет его на новый.
+   Направление — html[data-vt="left|right"] ставит app.js на время перехода.
+   Едет снимок всей страницы (root); шапка, меню, «+» и уведомления — отдельными слоями и стоят на месте,
+   их собственные переходы (заголовок, ползунок, «+» на «Ещё») идут вживую.
+   Содержимое экрана отдельным слоем не снимаем: замер при CPU ×4 — лишний кадр паузы на каждой вкладке. */
+@supports (view-transition-name: none) {
+  .topbar { view-transition-name: topbar; }
+  .tabbar { view-transition-name: tabbar; }
+  .sidebar { view-transition-name: sidebar; }
+  .fab { view-transition-name: fab; }
+  #toast { view-transition-name: toasts; }
+  ::view-transition-old(topbar), ::view-transition-old(tabbar), ::view-transition-old(sidebar), ::view-transition-old(fab), ::view-transition-old(toasts) { display: none; }
+  ::view-transition-new(topbar), ::view-transition-new(tabbar), ::view-transition-new(sidebar), ::view-transition-new(fab), ::view-transition-new(toasts) { animation: none; }
+  ::view-transition-group(*) { animation: none; } /* без «переезда» рамок: старая и новая картинка стоят на одном месте */
+  ::view-transition-old(root) { animation: v-out-fade var(--dur-1) ease-in both; }
+  ::view-transition-new(root) { animation: v-in-fade var(--dur-3) var(--ease-out) both; }
+  html[data-vt="left"]::view-transition-old(root) { animation-name: v-out-left; }
+  html[data-vt="left"]::view-transition-new(root) { animation-name: v-in-left; }
+  html[data-vt="right"]::view-transition-old(root) { animation-name: v-out-right; }
+  html[data-vt="right"]::view-transition-new(root) { animation-name: v-in-right; }
+}
 
 /* ---------------------------------------------------------------- ползунки под активным пунктом */
 .tabbar > .ind, .side-nav > .ind, .seg-btns > .ind {
   position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
-  transition: transform .42s var(--ease-out), width .42s var(--ease-out), height .42s var(--ease-out), background-color .3s ease;
+  transition: transform var(--dur-3) var(--ease-out); /* ширина и высота ставятся сразу: пункты одной ширины */
 }
 /* нижняя панель — «капсула» под значком */
 .tab { z-index: 1; }
 .tabbar > .ind::before { content: ""; position: absolute; left: 50%; top: 1px; width: 60px; height: 32px; margin-left: -30px; border-radius: 16px; background: var(--nav-active); }
-.tab svg { transition: transform .2s var(--ease-out); }
+.tab svg { transition: transform var(--dur-1) var(--ease-out); }
 .tab:active svg { transform: scale(.86); }
-.tab svg.pop { animation: tab-pop .5s var(--spring); }
-@keyframes tab-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.tab svg.pop { animation: tab-pop var(--dur-3) var(--spring-pop); }
+@keyframes tab-pop { from { transform: scale(.82); } }
 /* меню слева на компьютере */
 .side-nav { position: relative; }
 .side-nav > .ind { border-radius: var(--r-sm); background: var(--nav-active); }
-.nav-item { position: relative; z-index: 1; transition: color .25s ease, background-color .2s ease; }
+.nav-item { position: relative; z-index: 1; }
 .nav-item.on, .nav-item.on:hover { background: transparent; }
 /* «Мои / Все» в задачах */
 .seg { position: relative; isolation: isolate; }
@@ -134,7 +159,7 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
   .seg:not(.seg-btns)::before {
     content: ""; position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 3px; pointer-events: none;
     width: calc((100% - 6px) / var(--n, 2)); border-radius: var(--r-sm); background: var(--card); box-shadow: var(--shadow);
-    transform: translateX(calc(var(--k, 0) * 100%)); opacity: 0; transition: transform .34s var(--ease-out), opacity .2s ease;
+    transform: translateX(calc(var(--k, 0) * 100%)); opacity: 0; transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-1) ease;
   }
   .seg:has(input:checked)::before { opacity: 1; }
   .seg:has(> .chip:nth-child(3)) { --n: 3; }
@@ -144,62 +169,70 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 }
 
 /* ---------------------------------------------------------------- галочка, схлопывание, «подпрыгивание» */
-.check { position: relative; transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .16s var(--ease-out); }
+.check { position: relative; transition: transform var(--dur-1) var(--ease-out); }
 .check::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; } /* палец попадает легче */
 .check:active { transform: scale(.86); }
-.check.pop { animation: check-pop .44s var(--spring); }
-.check.pop svg path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: draw .3s .05s var(--ease-out) forwards; }
-@keyframes check-pop { 0% { transform: scale(.75); } 55% { transform: scale(1.16); } 100% { transform: scale(1); } }
-@keyframes draw { to { stroke-dashoffset: 0; } }
-.row .title { transition: color .25s ease; }
+.check.pop { animation: check-pop var(--dur-3) var(--spring-pop); }
+.check.pop svg { animation: tick-in var(--dur-2) 40ms var(--ease-out) backwards; }
+@keyframes check-pop { from { transform: scale(.78); } }
+@keyframes tick-in { from { opacity: 0; transform: scale(.4) rotate(-12deg); } }
 .row.completing .title { color: var(--muted); text-decoration: line-through; }
-.row.leaving { opacity: 0; padding-top: 0; padding-bottom: 0;
-  transition: height .3s var(--ease-out), padding .3s var(--ease-out), opacity .2s ease; }
-.row.leaving::before { opacity: 0; }
+/* Строка уходит: гаснет и чуть уезжает, место за ней закрывают соседи (FLIP в app.js) */
+.row.leaving { opacity: 0; transform: translateX(-10px); pointer-events: none;
+  transition: opacity var(--dur-2) ease, transform var(--dur-2) var(--ease-out); }
+/* Ещё не сохранено на сервере: видно сразу, нажать нельзя до ответа */
+.row.pending { opacity: .62; pointer-events: none; }
 
-.bump { animation: bump .5s var(--spring); }
-@keyframes bump { 0% { transform: scale(1); } 30% { transform: scale(1.14); } 100% { transform: scale(1); } }
-.section-h.glow { animation: glow 1.4s ease; }
-@keyframes glow {
-  0%, 35% { background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
-  100% { background: transparent; box-shadow: 0 0 0 6px transparent; }
-}
+.bump { animation: bump var(--dur-3) var(--spring-pop); }
+@keyframes bump { 40% { transform: scale(1.14); } }
+/* Подсветка раздела после перехода к нему: подложка проявляется и гаснет, двигается только opacity */
+.section-h { position: relative; isolation: isolate; }
+.section-h::after { content: ""; position: absolute; inset: -6px; z-index: -1; border-radius: var(--r-sm); background: var(--accent-soft); opacity: 0; pointer-events: none; }
+.section-h.glow::after { animation: glow-in var(--dur-1) ease-out forwards, glow-out var(--dur-3) ease-in 650ms forwards; }
+@keyframes glow-in { to { opacity: 1; } }
+@keyframes glow-out { from { opacity: 1; } to { opacity: 0; } }
 
 /* ---------------------------------------------------------------- окна */
-.sheet-backdrop { animation: v-in-fade .3s ease backwards; transition: opacity .26s ease; }
-.sheet-wrap.closing .sheet-backdrop { opacity: 0; }
-.sheet { animation: sheet-up .46s var(--ease-out) backwards; }
-.sheet.closing { animation: sheet-down .26s var(--ease-in) forwards; }
-.sheet.snap { transition: transform .34s var(--ease-out); }
+/* Шторка выезжает на пружине (почти без перелёта), уезжает быстрее — с разгоном.
+   --close-ms задаёт app.js по скорости смахивания. */
+.sheet-backdrop { animation: v-in-fade var(--dur-2) ease backwards; transition: opacity var(--dur-2) ease; }
+.sheet-wrap.closing .sheet-backdrop { opacity: 0; transition-duration: var(--close-ms, var(--dur-2)); }
+.sheet { animation: sheet-up var(--dur-sheet) var(--spring-sheet) backwards; }
+.sheet.closing { animation: sheet-down var(--close-ms, var(--dur-2)) var(--ease-in) forwards; }
+.sheet.snap { transition: transform var(--dur-sheet) var(--spring-sheet); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-down { to { transform: translateY(100%); } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.96); } }
 @keyframes pop-out { to { opacity: 0; transform: translateY(6px) scale(.97); } }
+@keyframes from-right { from { transform: translateX(100%); } }
+@keyframes to-right { to { transform: translateX(100%); } }
+/* у пружины перелёт 0,6%: «юбка» того же цвета под шторкой, чтобы снизу не мелькнула щель */
+@media (max-width: 759px) { .sheet { box-shadow: 0 32px 0 var(--bg); } }
 @media (min-width: 760px) {
-  .sheet-wrap.small .sheet { animation: pop-in .32s var(--ease-out) backwards; }
-  .sheet-wrap.small .sheet.closing { animation: pop-out .18s ease forwards; }
+  .sheet-wrap.small .sheet { animation: pop-in var(--dur-2) var(--ease-out) backwards; }
+  .sheet-wrap.small .sheet.closing { animation: pop-out var(--dur-1) ease forwards; }
 }
 @media (min-width: 1000px) {
-  .sheet-wrap:not(.small) .sheet { animation: from-right .44s var(--ease-out) backwards; }
-  .sheet-wrap:not(.small) .sheet.closing { animation: to-right .24s var(--ease-in) forwards; }
+  .sheet-wrap:not(.small) .sheet { animation: from-right var(--dur-sheet) var(--spring-sheet) backwards; box-shadow: var(--shadow-3), 32px 0 0 var(--bg); }
+  .sheet-wrap:not(.small) .sheet.closing { animation: to-right var(--dur-2) var(--ease-in) forwards; }
 }
-.sheet-h { border-bottom: 1px solid transparent; transition: border-color .2s ease; }
+.sheet-h { border-bottom: 1px solid transparent; }
 .sheet.scrolled .sheet-h { border-bottom-color: var(--line); }
 .sheet-foot { background: linear-gradient(to bottom, transparent, var(--bg) 20px); padding-top: 20px; }
 
 /* ---------------------------------------------------------------- уведомления */
-.toast { animation: toast-in .5s var(--spring) backwards; transition: opacity .22s ease, transform .22s ease; }
+.toast { animation: toast-in var(--dur-3) var(--spring-pop) backwards; transition: opacity var(--dur-1) ease, transform var(--dur-2) var(--ease-in); }
 .toast.out { opacity: 0; transform: translateY(-10px) scale(.97); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-18px) scale(.96); } }
 .t-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; background: color-mix(in srgb, currentColor 16%, transparent); }
 .t-ic svg { width: 13px; height: 13px; }
 
 /* ---------------------------------------------------------------- шапка: тонкая линия при прокрутке */
-.topbar { transition: box-shadow .25s ease; }
-body.scrolled .topbar { box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 85%, transparent); }
+.topbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); opacity: 0; transition: opacity var(--dur-2) ease; pointer-events: none; }
+body.scrolled .topbar::after { opacity: .85; }
 
 /* ---------------------------------------------------------------- полоса загрузки сверху */
-#progress { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: var(--z-progress); pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .3s ease; }
+#progress { position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: var(--z-progress); pointer-events: none; overflow: hidden; opacity: 0; transition: opacity var(--dur-2) ease; }
 #progress::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; border-radius: 3px; background: var(--link);
   transform: translateX(-100%); animation: progress 1.15s var(--ease-io) infinite; animation-play-state: paused; }
 body.loading #progress { opacity: 1; }
@@ -211,25 +244,41 @@ body.loading #progress::before { animation-play-state: running; }
   position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 64px); z-index: var(--z-ptr); width: 42px; height: 42px; margin-left: -21px;
   border-radius: 50%; display: grid; place-items: center; background: var(--card); color: var(--text); box-shadow: var(--shadow-2);
   transform: translateY(-50px); opacity: 0; pointer-events: none;
-  transition: transform .34s var(--ease-out), opacity .25s ease, background-color .2s ease, color .2s ease;
+  transition: transform var(--dur-3) var(--ease-out), opacity var(--dur-2) ease;
 }
-#ptr.drag { transition: background-color .2s ease, color .2s ease; }
+#ptr.drag { transition: none; }
 #ptr > span { display: grid; }
 #ptr svg { width: 20px; height: 20px; }
 #ptr.ready { background: var(--accent); color: var(--accent-ink); }
 #ptr.spin > span { animation: spin .8s linear infinite; }
 
 /* ---------------------------------------------------------------- силуэт при первой загрузке */
-.sk { border-radius: var(--r-sm); background: linear-gradient(100deg, var(--card-2) 30%, color-mix(in srgb, var(--card-2) 40%, var(--card)) 50%, var(--card-2) 70%);
-  background-size: 240% 100%; animation: shimmer 1.4s ease-in-out infinite; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.sk { position: relative; overflow: hidden; border-radius: var(--r-sm); background: var(--card-2); }
+.sk::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--card) 55%, transparent) 50%, transparent 80%);
+  animation: shimmer 1.3s ease-in-out infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
 .sk-h1 { width: 150px; height: 26px; border-radius: var(--r-xs); }
 .sk-sub { width: 120px; height: 12px; margin-top: 8px; border-radius: 6px; }
 .sk-hero { height: 128px; border-radius: var(--r-xl); margin-top: 8px; }
 .sk-sec { width: 160px; height: 14px; margin: 26px 4px 10px; border-radius: 6px; }
 .sk-list { height: 168px; border-radius: var(--radius); }
 .sk-nav { height: 34px; margin: 6px 4px; border-radius: var(--r-sm); }
-.sidebar .sk { background: var(--nav-active); animation: none; }
+/* строки списка, пока он грузится */
+.sk-rows { position: relative; }
+.sk-row { position: relative; padding: 16px 14px 15px; }
+.sk-row + .sk-row::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+.sk-line { display: block; width: 62%; height: 12px; border-radius: 6px; }
+.sk-line.sm { width: 40%; height: 10px; margin-top: 9px; }
+.sk-row:nth-child(2) .sk-line { width: 48%; } .sk-row:nth-child(2) .sk-line.sm { width: 30%; }
+.sk-row:nth-child(3) .sk-line { width: 70%; } .sk-row:nth-child(3) .sk-line.sm { width: 46%; }
+.sk-note { display: block; padding: 2px 16px 16px; text-align: center; font-size: var(--fs-small); line-height: 1.45; color: var(--muted); }
+/* число в плитке, пока данные не пришли */
+.sk-num { display: inline-block; width: 1.4em; height: .72em; border-radius: 6px; vertical-align: -.02em; background: color-mix(in srgb, currentColor 14%, transparent); }
+/* сетка времени в записи на пробный */
+.sk-slot { min-height: 64px; border-radius: var(--r-md); }
+.sidebar .sk { background: var(--nav-active); }
+.sidebar .sk::after { display: none; }
 
 /* ---------------------------------------------------------------- фирменные волны: медленно текут (только transform) */
 :root[data-skin="brand"] .hello::before { animation: wave-drift 14s linear infinite; }
@@ -243,8 +292,6 @@ body.loading #progress::before { animation-play-state: running; }
 
 /* ---------------------------------------------------------------- блюр: где сквозь панель видно содержимое */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  /* затемнение за окнами — с лёгким размытием страницы */
-  .sheet-backdrop { -webkit-backdrop-filter: blur(6px) saturate(120%); backdrop-filter: blur(6px) saturate(120%); }
   /* шапка окна: прокручиваемое содержимое проходит под ней размытым */
   .sheet-h { background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(160%); backdrop-filter: blur(16px) saturate(160%); }
   /* низ формы с кнопкой: матовое стекло, плавно растворяется кверху */
@@ -262,7 +309,8 @@ body.loading #progress::before { animation-play-state: running; }
   /* уведомления и кружок обновления */
   .toast { background: color-mix(in srgb, var(--toast-bg) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
   .toast.err { background: color-mix(in srgb, var(--danger) 92%, transparent); }
-  #ptr { background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  /* кружок обновления — стеклянный, только пока его видно (спрятанный не держит размытие впустую) */
+  #ptr:is(.drag, .spin) { background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 }
 
 /* ---------------------------------------------------------------- уменьшение движения */
@@ -272,11 +320,9 @@ body.loading #progress::before { animation-play-state: running; }
     transition-duration: .01ms !important; scroll-behavior: auto !important;
   }
   .icon-btn.spin svg, .spinner, #ptr.spin > span, body.loading #progress::before { animation-duration: 1s !important; animation-iteration-count: infinite !important; }
+  .sk::after { display: none; }
 }
 
-/* Подпись активного пункта меняет цвет вместе с приездом ползунка */
-.side-nav.moving .nav-item.on { animation: ind-text-side .42s var(--ease-out) backwards; }
-@keyframes ind-text-side { from { color: var(--nav-text); } }
 
 /* =====================================================================
    Исправления для Android
@@ -286,10 +332,10 @@ body.loading #progress::before { animation-play-state: running; }
 html, body { overflow-x: clip; }
 .app-body { overflow-x: clip; }
 /* «+» не пересоздаётся: на «Ещё» плавно прячется */
-.fab { transition: transform .28s var(--spring), opacity .2s ease, box-shadow .2s ease; }
+.fab { transition: transform var(--dur-3) var(--spring-pop), opacity var(--dur-2) ease; }
 .fab.fab-off { transform: scale(.3); opacity: 0; pointer-events: none; }
 /* Заголовок экрана мягко сменяется при переходе */
-.tb-text.title-in { animation: title-in .32s var(--ease-out); }
+.tb-text.title-in { animation: title-in var(--dur-3) var(--ease-out); }
 @keyframes title-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* =====================================================================
@@ -297,7 +343,7 @@ html, body { overflow-x: clip; }
    ===================================================================== */
 .row-menu {
   position: absolute; top: 6px; right: 4px; z-index: 1; width: 36px; height: 36px; border-radius: 50%;
-  display: grid; place-items: center; color: var(--faint); transition: background-color .2s ease, color .2s ease;
+  display: grid; place-items: center; color: var(--faint);
 }
 .row-menu svg { width: 18px; height: 18px; }
 .row-menu:active { background: var(--card-2); color: var(--text); }
@@ -324,5 +370,6 @@ html, body { overflow-x: clip; }
 
 /* «Сохраняю…» — правка уходит на сервер в фоне */
 .toast.pending .t-ic { background: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .toast.pending .spinner { width: 18px; height: 18px; border-width: 2px; border-color: color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; }
 .toast.pending span { opacity: .85; }

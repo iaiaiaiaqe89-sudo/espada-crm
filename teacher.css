@@ -9,7 +9,7 @@
 .wk-day {
   display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; border-radius: var(--r-md);
   background: var(--card); border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit;
-  transition: background-color .2s ease, color .2s ease, transform .15s ease;
+  transition: transform var(--dur-1) ease;
 }
 .wk-day span { font-size: 11px; font-weight: var(--fw-regular); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .wk-day b { font-size: 18px; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -237,7 +237,7 @@
 .prof-menu button.cur { cursor: default; }
 
 /* Прошедший пробный в кабинете: вся карточка открывает итог и отзыв */
-.t-trial.tap { cursor: pointer; transition: opacity .15s ease; }
+.t-trial.tap { cursor: pointer; transition: opacity var(--dur-1) ease; }
 .t-trial.tap:active { opacity: .7; }
 .t-phone { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-weight: var(--fw-regular); cursor: pointer; white-space: nowrap; }
 .t-phone svg { width: 13px; height: 13px; }

@@ -316,6 +316,8 @@ const S = {
 };
 const cacheKey = () => 'espada-cache-' + (CFG.demo ? 'demo' : (CFG.key || '').slice(0, 6));
 
+/** Временная запись: показана сразу, пока сервер её сохраняет (id/row вида tmp-…). */
+const isTmp = (v) => String(v).startsWith('tmp-');
 function upsert(list, item, k) {
   const i = list.findIndex((x) => x[k] === item[k]);
   if (i >= 0) list[i] = { ...list[i], ...item }; else list.push(item);
@@ -330,15 +332,25 @@ function merge(r) {
       if (typeof AR !== 'undefined' && AR.list) AR.list = AR.list.filter((t) => !rm.trials.includes(t.row));
     }
   }
+  // временные строки (сохранение ещё шло) уступают место настоящим; для FLIP это та же строка
+  S.d.tasks.filter((t) => isTmp(t.id)).forEach((tt) => {
+    const real = (r.tasks || []).find((t) => t.title === tt.title && !FLIP_ALIAS.has(String(t.id)));
+    if (real) FLIP_ALIAS.set(String(real.id), String(tt.id));
+  });
+  S.d.trials.filter((t) => isTmp(t.row)).forEach((tt) => {
+    const real = (r.trials || []).find((t) => t.date === tt.date && t.time === tt.time && t.teacher === tt.teacher && !FLIP_ALIAS.has(String(t.row)));
+    if (real) FLIP_ALIAS.set(String(real.row), String(tt.row));
+  });
   (r.tasks || []).forEach((t) => upsert(S.d.tasks, t, 'id'));
   (r.trials || []).forEach((t) => {
     upsert(S.d.trials, t, 'row');
     if (typeof AR !== 'undefined' && AR.list) upsert(AR.list, t, 'row');
   });
-  S.d.tasks = S.d.tasks.filter((t) => !String(t.id).startsWith('tmp-'));
+  S.d.tasks = S.d.tasks.filter((t) => !isTmp(t.id));
+  S.d.trials = S.d.trials.filter((t) => !isTmp(t.row));
+  if (typeof AR !== 'undefined' && AR.list) AR.list = AR.list.filter((t) => !isTmp(t.row));
   lsSet(cacheKey(), JSON.stringify(S.d));
-  render();
-  rerenderSheets();
+  flipRender(() => { render(); rerenderSheets(); });
 }
 
 async function load(silent, slow) {
@@ -407,7 +419,8 @@ function reloadSoon() {
 /** Изменение на сервере с мгновенным откликом в интерфейсе. */
 async function run(action, payload, optimistic) {
   const snap = optimistic ? JSON.stringify(S.d) : null;
-  if (optimistic) { optimistic(); render(); rerenderSheets(); }
+  const arSnap = optimistic && typeof AR !== 'undefined' && AR.list ? JSON.stringify(AR.list) : null;
+  if (optimistic) flipRender(() => { optimistic(); render(); rerenderSheets(); });
   S.busy++; updBusy();
   try {
     const r = await call(action, payload);
@@ -415,7 +428,7 @@ async function run(action, payload, optimistic) {
     if (['enroll', 'recordPayment', 'undoPayment', 'setTrialResult', 'deleteTrial', 'bookTrial', 'editTrial'].includes(action)) { stDirty(); gridsStale(); }
     return r;
   } catch (e) {
-    if (snap) { S.d = JSON.parse(snap); render(); rerenderSheets(); }
+    if (snap) flipRender(() => { S.d = JSON.parse(snap); if (arSnap) AR.list = JSON.parse(arSnap); render(); rerenderSheets(); });
     toast(e.message, { err: true });
     throw e;
   } finally {
@@ -432,6 +445,10 @@ const parseTrialRef = (ref) => {
   return m ? { row: Number(m[1]), phone: m[2] || '' } : null;
 };
 const trialLabel = (t) => (t.name || prettyPhone(t.phone) || 'Без имени') + (t.grade ? `, ${gr(t.grade)}` : '');
+/** Изменить пробный сразу везде, где он лежит: в данных «Сегодня» и в «Всех пробных». */
+function patchTrial(row, f) {
+  [S.d.trials, typeof AR !== 'undefined' ? AR.list : null].forEach((l) => (l || []).forEach((x) => { if (x.row === row) f(x); }));
+}
 const trialByRow = (row) => {
   const r = Number(row);
   return (typeof AR !== 'undefined' && AR.list && AR.list.find((x) => x.row === r))
@@ -606,7 +623,7 @@ function render(opts = {}) {
   if (cls) { void main.offsetWidth; main.className = cls; }
   main.innerHTML = VIEWS[view]();
   window.scrollTo(0, scroll);
-  if (cls) flash($('.tb-text'), 'title-in');
+  if (cls || anim === 'vt') flash($('.tb-text'), 'title-in');
   bindSearch();
   afterRender(anim);
   fitStats(main);
@@ -670,15 +687,72 @@ function staggerIn(root, sel, max = 14) {
   });
 }
 
-/** Строка плавно схлопывается, прежде чем исчезнуть из списка. */
-function collapseOut(el, ms = 300) {
+/** Строка гаснет и чуть уезжает (только opacity и transform). Место за ней закрывают соседи — см. flipRender. */
+function collapseOut(el, ms = 220) {
   if (!el || reduced()) return Promise.resolve();
-  el.style.height = el.getBoundingClientRect().height + 'px';
-  el.style.overflow = 'hidden';
-  void el.getBoundingClientRect();
   el.classList.add('leaving');
-  el.style.height = '0px';
   return wait(ms);
+}
+
+/**
+ * Перерисовка, после которой разделы и строки доезжают на новые места, а не прыгают (FLIP):
+ * запоминаем, где что было, перерисовываем, сдвигаем обратно через transform и отпускаем.
+ * Новая строка в уже видимом разделе проявляется. Анимируются только transform и opacity.
+ */
+const FLIP_ATTRS = ['data-id', 'data-row', 'data-key', 'data-name', 'data-trial'];
+const FLIP_ALIAS = new Map(); // настоящий id → временный, пока перерисовка после ответа сервера
+function flipKey(el) {
+  if (el.classList.contains('section')) {
+    const h = el.querySelector('.section-h h2');
+    const k = el.id || (h ? h.textContent.trim() : '');
+    return k ? 's:' + k : '';
+  }
+  const sec = el.closest('.section');
+  const head = sec ? flipKey(sec) : '';
+  for (const a of FLIP_ATTRS) {
+    const x = el.hasAttribute(a) ? el : el.querySelector(`[${a}]`);
+    if (x) { const v = x.getAttribute(a); return head + '|' + a + '=' + (FLIP_ALIAS.get(v) || v); }
+  }
+  return '';
+}
+function flipRender(fn) {
+  const view = $('#view');
+  if (!view || reduced()) { fn(); FLIP_ALIAS.clear(); return; }
+  const before = new Map();
+  $$('.section, .row', view).forEach((el) => {
+    const k = flipKey(el);
+    if (k && !before.has(k)) before.set(k, { top: el.getBoundingClientRect().top, pend: el.classList.contains('pending') });
+  });
+  fn();
+  const flipped = FLIP_ALIAS.size > 0;
+  if (!before.size) { FLIP_ALIAS.clear(); return; }
+  const shift = new Map(); // на сколько уже едет раздел — строки внутри него едут вместе с ним
+  const vh = window.innerHeight;
+  $$('.section, .row', $('#view')).forEach((el) => {
+    const k = flipKey(el);
+    if (!k) return;
+    const r = el.getBoundingClientRect();
+    const isRow = el.classList.contains('row');
+    const sec = isRow ? el.closest('.section') : null;
+    if (!before.has(k)) {
+      // новая строка в разделе, который уже был на экране, — проявляется на месте
+      if (isRow && sec && before.has(flipKey(sec)) && r.top < vh && r.bottom > 0) {
+        // до своей прозрачности: временная строка (.pending) полупрозрачная и не должна «вспыхнуть»
+        el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: getComputedStyle(el).opacity, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+      }
+      return;
+    }
+    const was = before.get(k);
+    // сервер подтвердил временную строку — она плавно становится обычной
+    if (flipped && was.pend && isRow && !el.classList.contains('pending')) el.animate([{ opacity: 0.62 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    let dy = was.top - r.top;
+    const off = Math.abs(dy) < 1 || (r.top > vh && r.top + dy > vh) || (r.bottom < 0 && r.bottom + dy < 0);
+    if (!isRow) shift.set(el, off ? 0 : dy);
+    else if (sec) dy -= shift.get(sec) || 0;
+    if (off || Math.abs(dy) < 2) return;
+    el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+  });
+  FLIP_ALIAS.clear();
 }
 
 /** Ползунок под активным пунктом. Переезжает с прошлого места, даже если меню нарисовано заново. */
@@ -718,13 +792,6 @@ function placeIndicator(key, box, active, color) {
   IND[key] = now;
   return !!(prev && (Math.abs(prev.x - now.x) > 1 || Math.abs(prev.y - now.y) > 1));
 }
-/** Пока ползунок едет, подпись нового пункта плавно меняет цвет (иначе она на миг сливается с фоном). */
-function moving(box, moved) {
-  if (!box || !moved || reduced()) return;
-  box.classList.add('moving');
-  clearTimeout(box._mv);
-  box._mv = setTimeout(() => box.classList.remove('moving'), 460);
-}
 /** Поставить ползунки на место без анимации (шрифт догрузился, сменился размер экрана). */
 function relayoutIndicators() {
   if (!S.d) return;
@@ -740,11 +807,11 @@ function relayoutIndicators() {
 /** После каждой перерисовки: ползунки, появление, подпрыгивание изменившихся чисел, непрерывные волны. */
 function afterRender(anim) {
   placeIndicator('tabbar', $('.tabbar'), $('.tab.on'));
-  moving($('.side-nav'), placeIndicator('side', $('.side-nav'), $('.nav-item.on')));
+  placeIndicator('side', $('.side-nav'), $('.nav-item.on'));
   placeIndicator('tasks-seg', $('.seg-btns'), $('.seg-btns .chip.on'));
   const view = $('#view');
   if (anim === 'soft') staggerIn(view, '.section', 16);
-  else if (anim) staggerIn(view, '.hello, .toolbar, .section', 16);
+  else if (anim && anim !== 'vt') staggerIn(view, '.hello, .toolbar, .section', 8);
   const nums = [];
   $$('.stat', view).forEach((el, i) => nums.push(['s' + i, $('b', el).textContent, el]));
   sideList().forEach((v) => {
@@ -934,7 +1001,7 @@ function taskRow(t, o = {}) {
       acts = `<div class="actions">${waBtn(phone)}${telBtn(phone)}</div>`;
     }
   }
-  return `<div class="row ${t.done ? 'done' : ''}">
+  return `<div class="row ${t.done ? 'done' : ''} ${isTmp(t.id) ? 'pending' : ''}">
     <button class="check ${t.done ? 'on' : ''}" data-act="taskDone" data-id="${esc(t.id)}" aria-label="Готово">${ic('check', 3)}</button>
     <div class="main">
       <div class="title tap" data-act="task" data-id="${esc(t.id)}">${esc(t.title)}</div>
@@ -944,7 +1011,7 @@ function taskRow(t, o = {}) {
 }
 function trialRow(x) {
   const key = trialKey(x);
-  return `<div class="row has-menu ${x.reminded ? 'done' : ''}">
+  return `<div class="row has-menu ${x.reminded ? 'done' : ''} ${isTmp(x.row) ? 'pending' : ''}">
     <button class="row-menu" data-act="trialMenu" data-row="${x.row}" aria-label="Ещё">${ic('more', 2.4)}</button>
     <div class="time-col">${esc(x.time)}</div>
     <div class="main">
@@ -1019,8 +1086,16 @@ function telBtn(phone) {
   const u = telUrl(phone);
   return u ? `<a class="btn" href="${esc(u)}" aria-label="Позвонить">${ic('phone', 2)}</a>` : '';
 }
+/** Число в плитке, пока данные не пришли: силуэт, а не «0». */
+const SK_NUM = '<span class="sk sk-num" aria-hidden="true"></span>';
 const emptyState = (text, icon = 'check') => `<div class="empty"><span class="empty-ic">${ic(icon, 2.2)}</span><span>${esc(text)}</span></div>`;
-const loadingState = (text) => `<div class="empty"><span class="spinner" aria-hidden="true"></span><span>${esc(text)}</span></div>`;
+/**
+ * Пока список грузится — силуэт трёх строк вместо крутилки. Текст слышит экранный диктор;
+ * o.text — показать его и глазами (долгая загрузка, где важно объяснить, почему ждём).
+ */
+const loadingState = (text, o = {}) => `<div class="sk-rows" role="status" aria-busy="true">${
+  '<div class="sk-row" aria-hidden="true"><span class="sk sk-line"></span><span class="sk sk-line sm"></span></div>'.repeat(3)
+}<span class="${o.text ? 'sk-note' : 'sr-only'}">${esc(text)}</span></div>`;
 
 function bindSearch() {
   const sq = $('#sq');
@@ -1247,10 +1322,12 @@ function closeSheet(sh) {
     return;
   }
   stack.splice(i, 1);
+  const ms = sh.closeMs || 220;
   sh.panel.style.animation = '';
+  sh.wrap.style.setProperty('--close-ms', ms + 'ms');
   sh.wrap.classList.add('closing');
   sh.panel.classList.add('closing');
-  setTimeout(() => sh.wrap.remove(), reduced() ? 0 : 270);
+  setTimeout(() => sh.wrap.remove(), reduced() ? 0 : ms + 40);
   if (!stack.length) document.body.style.overflow = '';
   if (sh.onClose) sh.onClose();
 }
@@ -1266,7 +1343,7 @@ function bgSave(sh, msg) {
   sh.panel.style.animation = '';
   sh.wrap.classList.add('closing');
   sh.panel.classList.add('closing');
-  setTimeout(() => { if (sh.bg) sh.wrap.style.display = 'none'; }, reduced() ? 0 : 270);
+  setTimeout(() => { if (sh.bg) sh.wrap.style.display = 'none'; }, reduced() ? 0 : 260);
   if (!stack.length) document.body.style.overflow = '';
 }
 function bgBack(sh) {
@@ -1288,7 +1365,7 @@ function dragToClose(sh) {
     d = null;
     if (isWide() || e.touches.length > 1 || p.scrollTop > 0) return;
     if (e.target.closest('input, textarea, select, .chips.nowrap, .slots')) return;
-    d = { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, on: false, t: Date.now() };
+    d = { x: e.touches[0].clientX, y: e.touches[0].clientY, dy: 0, on: false, t: Date.now(), v: 0 };
   }, { passive: true });
   p.addEventListener('touchmove', (e) => {
     if (!d) return;
@@ -1303,24 +1380,32 @@ function dragToClose(sh) {
       } else if (dy < -4 || Math.abs(dx) > 12) { d = null; return; } else return;
     }
     e.preventDefault();
-    d.dy = Math.max(0, y - d.y);
+    const now = Date.now(), ndy = Math.max(0, y - d.y);
+    // скорость пальца в последний момент (px/мс), сглаженная, — от неё зависит, как быстро шторка уйдёт
+    if (now > d.t) d.v = d.v * 0.3 + ((ndy - d.dy) / (now - d.t)) * 0.7;
+    d.t = now;
+    d.dy = ndy;
     p.style.transform = `translateY(${d.dy}px)`;
     bd.style.opacity = String(Math.max(0, 1 - d.dy / (p.offsetHeight || 1)));
   }, { passive: false });
   const end = () => {
     if (!d || !d.on) { d = null; return; }
-    const v = d.dy / Math.max(1, Date.now() - d.t);
+    const v = Date.now() - d.t > 80 ? 0 : d.v; // палец остановился перед тем, как отпустить
     const shut = d.dy > Math.min(140, p.offsetHeight * 0.3) || (v > 0.5 && d.dy > 30);
     p.style.transition = '';
     bd.style.transition = '';
     if (shut) {
+      // смахнули быстро — уходит быстро, медленно — спокойнее (150–300 мс на оставшийся путь)
+      const left = Math.max(0, p.offsetHeight - d.dy);
+      sh.closeMs = Math.round(Math.min(300, Math.max(150, left / Math.max(v, 1.2))));
       bd.style.opacity = '';
       sh.close();
     } else {
+      // не дотянули — шторка на пружине возвращается на место
       p.classList.add('snap');
       p.style.transform = '';
       bd.style.opacity = '';
-      setTimeout(() => p.classList.remove('snap'), 360);
+      setTimeout(() => p.classList.remove('snap'), 380);
     }
     d = null;
   };
@@ -1485,7 +1570,8 @@ function openBookTrial(opts = {}) {
         upd();
         if (!st.teacher) { box.innerHTML = '<div class="hint" style="margin:0 4px">Сначала выберите преподавателя</div>'; return; }
         const k = st.teacher + '|' + st.date;
-        const loading = () => { box.innerHTML = '<div class="hint loading-hint"><span class="spinner" aria-hidden="true"></span>Загружаю расписание…</div>'; };
+        // силуэт сетки времени, пока грузится расписание
+        const loading = () => { box.innerHTML = `<div class="slots" role="status" aria-busy="true">${'<span class="sk sk-slot" aria-hidden="true"></span>'.repeat(9)}<span class="sr-only">Загружаю расписание…</span></div>`; };
         let r = null;
         if (GR.g && GR.g[st.teacher] && Date.now() - GR.at < 120000) r = slotsFrom(GR.g[st.teacher], st.teacher, st.date);
         else if (!GR.old) {
@@ -1550,12 +1636,13 @@ function openBookTrial(opts = {}) {
         bgSave(sh, isEdit ? 'Сохраняю пробный…' : 'Записываю на пробный…');
         try {
           const comment = $('#f-tc', p).value.trim();
+          const fields = { date: st.date, time: st.time, teacher: st.teacher, name: nm, phone: ph, grade: st.grade, format: st.format, comment };
           if (isEdit) {
             await run('editTrial', {
               row: tr.row, origDate: tr.date, origPhone: tr.phone,
               date: st.date, time: st.time, teacher: st.teacher,
               name: nm, phone: ph, grade: st.grade, format: st.format, comment,
-            });
+            }, () => patchTrial(tr.row, (x) => Object.assign(x, fields)));
             delete S.slots[tr.teacher + '|' + tr.date];
             delete S.slots[st.teacher + '|' + st.date];
             gridsStale();
@@ -1566,6 +1653,10 @@ function openBookTrial(opts = {}) {
               date: st.date, time: st.time, teacher: st.teacher,
               name: nm, phone: ph, grade: st.grade, format: st.format, comment,
               rescheduleRow: opts.reschedule ? opts.reschedule.row : '',
+            }, opts.reschedule ? null : () => {
+              const tmp = { ...fields, row: 'tmp-' + Date.now(), result: '', who: me() };
+              S.d.trials.push(tmp);
+              if (typeof AR !== 'undefined' && AR.list) AR.list.push({ ...tmp });
             });
             if (opts.reschedule) delete S.slots[opts.reschedule.teacher + '|' + opts.reschedule.date];
             delete S.slots[st.teacher + '|' + st.date];
@@ -1838,7 +1929,13 @@ function openTask(taskId, trialRow) {
         const b = $('#saveTask', p);
         b.disabled = true;
         bgSave(sh);
-        try { await run('saveTask', { task }); sh.close(); toast(t ? 'Сохранено' : 'Задача создана'); } catch { bgBack(sh); b.disabled = false; }
+        // задача сразу в списке (новая — полупрозрачная, пока сервер её не сохранит); ошибка — всё откатится и окно вернётся
+        const opt = () => {
+          const x = t && S.d.tasks.find((y) => y.id === t.id);
+          if (x) Object.assign(x, task);
+          else if (!t) S.d.tasks.push({ ...task, id: 'tmp-' + Date.now(), done: false, doneAt: '', author: me() });
+        };
+        try { await run('saveTask', { task }, opt); sh.close(); toast(t ? 'Сохранено' : 'Задача создана'); } catch { bgBack(sh); b.disabled = false; }
       };
     },
   });
@@ -1853,6 +1950,7 @@ function setDone(id, done) {
 
 /* ============================== Действия ============================== */
 
+let vtSeq = 0;
 const ACT = {
   tab(el) {
     const v = el.dataset.v;
@@ -1861,9 +1959,14 @@ const ACT = {
     const dir = tabs.indexOf(v) > tabs.indexOf(S.view) ? 'left' : 'right';
     S.view = v;
     if (!S.as) lsSet(isTeacher() ? 'espada-tview' : 'espada-view', v);
-    window.scrollTo(0, 0);
-    render({ anim: dir });
-    flash($('.tab.on svg'), 'pop');
+    const go = (anim) => { window.scrollTo(0, 0); render({ anim }); flash($('.tab.on svg'), 'pop'); };
+    if (document.startViewTransition && !reduced()) {
+      // браузер снимает старый экран, мы рисуем новый; сдвиг и растворение — в CSS (::view-transition-*)
+      const root = document.documentElement, n = ++vtSeq;
+      root.dataset.vt = dir;
+      const t = document.startViewTransition(() => go('vt'));
+      t.finished.finally(() => { if (n === vtSeq) delete root.dataset.vt; }); // быстрое переключение: метку снимает последний переход
+    } else go(dir);
   },
   speed() { openSpeed(); },
   refresh() {
@@ -1904,7 +2007,7 @@ const ACT = {
     el.classList.add('on');
     flash(el, 'pop');
     buzz(12);
-    wait(reduced() ? 0 : 340).then(() => collapseOut(row)).then(() => setDone(t.id, true));
+    wait(reduced() ? 0 : 260).then(() => collapseOut(row)).then(() => setDone(t.id, true));
   },
   enroll(el) {
     const t = el.dataset.task ? S.d.tasks.find((x) => x.id === el.dataset.task) : null;
