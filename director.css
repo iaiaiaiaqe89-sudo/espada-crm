@@ -42,8 +42,16 @@
 .dr-paid svg { width: 15px; height: 15px; }
 
 .dr-kv { grid-template-columns: 150px 1fr; }
+@media (max-width: 559px) {
+  .dr-kv { grid-template-columns: 112px 1fr; }
+  /* сумма и кнопка — отдельной строкой под описанием, чтобы текст не сжимался в столбик */
+  .adm-row .main { flex: 1 1 100%; }
+  .adm-row .dr-sum { margin-left: auto; }
+}
+.dr-kv small { white-space: nowrap; }
 .dr-kv small { font-size: 12.5px; }
-.dr-table th, .dr-table td { white-space: nowrap; }
+.dr-table th, .dr-table td { white-space: nowrap; padding-inline: 9px; }
+.dr-table th:first-child, .dr-table td:first-child { padding-left: 14px; }
 .dr-team td:first-child { font-weight: 650; }
 .neg, .table td.neg { color: var(--red); }
 .muted { color: var(--muted); }
@@ -55,4 +63,22 @@
   /* подпись под суммой: «поступления», «ЗП преподавателей» в строку не помещаются */
   .dr-hello .stat { display: block; }
   .dr-hello .stat b { display: block; }
+}
+
+/* Зарплата администрации */
+.adm-row { flex-wrap: wrap; }
+.adm-row .title .pill { margin-left: 4px; vertical-align: 1px; }
+.adm-row .pill svg { width: 11px; height: 11px; }
+.adm-row .meta .dr-fold { vertical-align: -3px; margin-left: 2px; }
+.adm-sales { margin-top: 8px; display: grid; gap: 4px; font-size: 13.5px; }
+.adm-sales > div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--card-2); }
+.adm-sales b { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 650; }
+.sheet .adm-sales { margin: 10px 0 14px; }
+.my-pay { padding: 16px 18px; margin-bottom: 10px; border-radius: var(--r-lg, 18px); background: var(--accent-soft, var(--card-2)); }
+.my-pay-h { font-size: 13px; font-weight: 650; color: var(--muted); }
+.my-pay-sum { display: block; margin: 4px 0 2px; font-size: 30px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.my-pay-m { font-size: 13.5px; color: var(--muted); }
+@media (max-width: 400px) {
+  /* «Постоянные расходы  86 500/мес  + Добавить» не помещается в строку — сумма видна в самих строках */
+  .section-h:has(.link-btn) .count { display: none; }
 }

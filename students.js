@@ -35,41 +35,43 @@ function smRestore() {
   if (SM.list) return;
   try { const c = JSON.parse(lsGet(smCache()) || 'null'); if (c && c.list) { SM.list = c.list; SM.meta = c.meta; } } catch { /* кеш повреждён */ }
 }
-async function smLoad(force) {
+async function smLoad(force, quiet) {
   if (SM.loading || isTeacher()) return;
   if (!force && SM.at && Date.now() - SM.at < 120000) return;
   SM.loading = true; SM.err = '';
-  S.busy++; updBusy();
+  if (!quiet) { S.busy++; updBusy(); }
   try {
     const r = await call('students');
     SM.list = r.students; SM.meta = r.meta; SM.at = Date.now();
+    staleAgain('students', r, () => smLoad(true));
     lsSet(smCache(), JSON.stringify({ list: SM.list, meta: SM.meta }));
   } catch (e) {
     SM.err = e.message;
-    if (SM.list) toast(e.message, { err: true });
+    if (SM.list && !quiet) toast(e.message, { err: true });
   } finally {
     SM.loading = false;
-    S.busy--; updBusy();
+    if (!quiet) { S.busy--; updBusy(); }
   }
   if (!isTeacher()) {
     if (S.view === 'students') { const typing = document.activeElement && document.activeElement.id === 'sq'; if (typing) redrawStudents(); else render(); }
     rerenderSheets();
   }
 }
-async function arLoad(force) {
+async function arLoad(force, quiet) {
   if (AR.loading || isTeacher()) return;
   if (!force && AR.at && Date.now() - AR.at < 120000) return;
   AR.loading = true; AR.err = '';
-  S.busy++; updBusy();
+  if (!quiet) { S.busy++; updBusy(); }
   try {
     const r = await call('trialArchive');
     AR.list = r.trials; AR.at = Date.now();
+    staleAgain('archive', r, () => arLoad(true));
   } catch (e) {
     AR.err = e.message;
     if (AR.list) toast(e.message, { err: true });
   } finally {
     AR.loading = false;
-    S.busy--; updBusy();
+    if (!quiet) { S.busy--; updBusy(); }
   }
   if (!isTeacher()) {
     if (S.view === 'trials') render();
@@ -96,6 +98,7 @@ async function stLoadCard(teacher, name, row) {
   try {
     c.data = await call('tCard', { name, row: row || '', as: teacher });
     c.stale = false;
+    staleAgain('card|' + k, c.data, () => stLoadCard(teacher, name, row));
   } catch (e) {
     c.err = e.message;
     c.stale = false; // не повторять запрос по кругу — обновится при следующем открытии
@@ -682,7 +685,7 @@ function viewTrials() {
       ${stat(c.n, plural(c.n, ['пробный', 'пробных', 'пробных']), '')}
     </div>
     <div class="toolbar">
-      <label class="search">${ic('search')}<input id="aq" type="search" placeholder="Имя или телефон — по всем пробным" value="${esc(AR.q)}" autocomplete="off"></label>
+      <label class="search">${ic('search')}<input id="aq" type="search" placeholder="Имя или телефон" title="Поиск по всем пробным, за всё время" value="${esc(AR.q)}" autocomplete="off"></label>
       <button class="toggle ${rep ? 'on' : ''}" data-act="arMode" aria-pressed="${rep}">Отчёт</button>
       <button class="toggle" data-act="newTrial">+ Пробный</button>
     </div>

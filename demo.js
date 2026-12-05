@@ -129,7 +129,7 @@ const Demo = (() => {
 
   const A = {
     bootstrap: () => ({
-      me: 'Алтынай', main: 'Алтынай', director: true, users: USERS, today: day(0), teachers: TEACHERS, settings: SETTINGS,
+      me: 'Алтынай', main: 'Алтынай', director: true, users: USERS, admins: ['Дарига'], today: day(0), teachers: TEACHERS, settings: SETTINGS,
       results: [], tasks: db.tasks, trials: db.trials, payments: db.payments,
       telegram: { bot: 'espada_demo_bot', linked: false, link: 'https://t.me/' },
       teacherBot: TEACHERS.map((n, i) => ({ name: n, linked: i < 2, link: 'https://t.me/espada_demo_bot?start=t' + i,
@@ -635,7 +635,37 @@ const Demo = (() => {
       q.last = ym;
     });
   }
+  /** Администратор на окладе: 20 000 в месяц + 3% с абонементов записанных (как admData_ на сервере). */
+  function dirAdm() {
+    if (db.adm && db.adm.v === 1) return db.adm;
+    const from = mStart(1);
+    const sales = [['Айдана', 'Артур', 8000], ['Эрлан', 'Дмитрий', 9000], ['Мээрим', 'Акбар', 7500], ['Тимур', 'Билал', 8000], ['Асель', 'Алинур', 9500], ['Бекзат', 'Артур', 8000]]
+      .map(([n, t, price], i) => ({ who: 'Дарига', n, t, trial: addD(from, 2 + i * 8), d: addD(from, 4 + i * 8), price })).filter((x) => x.d <= day(0));
+    // выплачены все полумесяцы, кроме последнего закончившегося
+    const paid = [];
+    const halves = [];
+    for (let f = from; f <= day(0);) {
+      const ym = f.slice(0, 7), first = f.slice(8) === '01';
+      const to = first ? ym + '-14' : dS(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0));
+      const pay = addD(to, 1);
+      if (to < day(0)) halves.push({ f, pay });
+      f = pay;
+    }
+    halves.slice(0, -1).forEach((h) => paid.push({ from: h.f, who: 'Дарига', base: 10000, pct: 0, s: 10000, d: h.pay, by: 'Алтынай', m: '' }));
+    db.adm = { v: 1, a: { name: 'Дарига', salary: 20000, pct: 3, from: addD(from, 3), sales, paid } };
+    return db.adm;
+  }
   Object.assign(A, {
+    myPay: () => ({ adm: dirAdm().a }),
+    dirAdmPaid: (r) => {
+      const a = dirAdm().a;
+      a.paid = a.paid.filter((x) => x.from !== r.period);
+      if (r.paid) {
+        if (!(Number(r.sum) > 0)) throw new Error('Укажите сумму');
+        a.paid.push({ from: r.period, who: a.name, base: Number(r.base) || 0, pct: Number(r.pct) || 0, s: Math.round(Number(r.sum)), d: day(0), by: 'Алтынай', m: String(r.comment || '').trim() });
+      }
+      return { admPaid: a.paid };
+    },
     dir: () => {
       const x = dirDb();
       x.zp.forEach((q, i) => { if (!q.row) q.row = i + 2; });
@@ -650,7 +680,7 @@ const Demo = (() => {
       TEACHERS.forEach((t, i) => { if (i < 4) seen[t] = day(-i * 4); });
       return { start: x.start, finUrl: 'https://docs.google.com/spreadsheets/', teachers: TEACHERS, cats: x.cats, income: x.income,
         expenses: x.expenses, recurring: x.recurring, zp: x.zp, moves: x.moves, days: x.days, goals: x.goals,
-        trials: db.trials.map((t) => ({ date: t.date, teacher: t.teacher, result: t.result, who: t.who })), students: all, load, seen };
+        trials: db.trials.map((t) => ({ date: t.date, teacher: t.teacher, result: t.result, who: t.who })), students: all, load, seen, adm: [dirAdm().a] };
     },
     dirExpense: (r) => {
       const x = dirDb();

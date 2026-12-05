@@ -203,7 +203,7 @@ const CFG = (() => {
 })();
 
 /** Действия, которые только читают. Остальные — правки: пока они идут, фоновое обновление не затирает экран. */
-const READS = new Set(['bootstrap', 'tBootstrap', 'slots', 'grids', 'checkPhone', 'studentInfo', 'students', 'trialArchive', 'tCard', 'dir', 'baseMeta']);
+const READS = new Set(['bootstrap', 'tBootstrap', 'slots', 'grids', 'checkPhone', 'studentInfo', 'students', 'trialArchive', 'tCard', 'dir', 'baseMeta', 'myPay']);
 let writes = 0, wroteAt = 0;
 
 /* ---------- Скорость: последние запросы (Ещё → Скорость) ---------- */
@@ -220,7 +220,7 @@ function speedAdd(e) {
  * через Google Sheets API — примерно за секунду вместо 3–5. Любой сбой воркера — тот же запрос в Apps Script, как раньше.
  * Правки всегда идут в Apps Script.
  */
-const FAST_ACTIONS = new Set(['bootstrap', 'tBootstrap', 'students', 'tCard', 'studentInfo', 'checkPhone', 'grids', 'slots', 'trialArchive', 'baseMeta', 'dir']);
+const FAST_ACTIONS = new Set(['bootstrap', 'tBootstrap', 'students', 'tCard', 'studentInfo', 'checkPhone', 'grids', 'slots', 'trialArchive', 'baseMeta', 'dir', 'myPay']);
 const fastKey = () => 'espada-fast-' + (CFG.key || '').slice(0, 6);
 const fullKey = () => 'espada-full-' + (CFG.key || '').slice(0, 6);
 function fastGet() {
@@ -240,6 +240,8 @@ async function callFast(f, action, payload) {
     speedAdd({ a: action, at: Date.now(), rt: Math.round(performance.now() - t0), ms: j.ms, ok: !!j.ok, cf: 1 });
     if (j.ok && j.data && typeof j.data === 'object') {
       Object.defineProperty(j.data, '__fast', { value: true }); // не сохраняется в кеш
+      // воркер отдал копию из кэша старше 8 с, а свежую уже берёт у Google — экран тихо обновится через секунду
+      if (j.age > 8000) Object.defineProperty(j.data, '__stale', { value: true });
       return j.data;
     }
     if (j.error === 'FAST_AUTH') lsSet(fastKey(), null); // пропуск устарел — новый придёт со следующим ответом Apps Script
@@ -258,7 +260,8 @@ async function call(action, payload = {}, opts = {}) {
   if (!CFG.demo && FAST_ACTIONS.has(action) && !opts.slow && !payload.fresh && Date.now() > fastPause) {
     const f = fastGet();
     if (f) {
-      const d = await callFast(f, action, payload);
+      // только что сохраняли правку — кэш воркера мог её не застать, читаем напрямую из таблиц
+      const d = await callFast(f, action, writes || Date.now() - wroteAt < 30000 ? { ...payload, nc: 1 } : payload);
       if (d !== undefined) return d;
     }
   }
@@ -355,6 +358,7 @@ async function load(silent, slow) {
     const first = !S.d;
     S.d = d;
     S.loadedAt = Date.now();
+    staleAgain('boot', d, () => load(true));
     if (!as) {
       lsSet(cacheKey(), JSON.stringify(d));
       // подпись профиля для переключателя: чей вход и в какой роли
@@ -362,12 +366,32 @@ async function load(silent, slow) {
     }
     render(first ? { anim: 'fade' } : {});
     rerenderSheets();
+    if (!as && !prefetched) { prefetched = true; setTimeout(prefetch, 1500); } // экран мог открыться из кэша — тогда first = false
   } catch (e) {
     if (!S.d) renderFatal(e.message);
     else if (!silent) toast(e.message, { err: true });
   } finally {
     S.busy--; updBusy();
   }
+}
+
+let prefetched = false;
+/** После входа тихо подгружаем списки других вкладок, чтобы они открывались сразу, без ожидания. */
+function prefetch() {
+  if (!S.d || isTeacher() || S.as || document.hidden) return;
+  smLoad(false, true);
+  arLoad(false, true);
+  // панель директора: из Cloudflare, только если уже есть прошлая копия (первая загрузка — полная, через Apps Script)
+  if (isDirector()) { drRestore(); if (DR.data) drLoad(false, false, false, true); }
+  if (isAdmin()) myPayLoad();
+}
+
+/** Данные пришли из кэша воркера и устарели — через секунду ещё раз (не чаще раза в 15 с на каждый список). */
+const staleAt = {};
+function staleAgain(k, d, fn) {
+  if (!d || !d.__stale || Date.now() - (staleAt[k] || 0) < 15000) return;
+  staleAt[k] = Date.now();
+  setTimeout(fn, 1200);
 }
 
 let reloadTimer = 0;
@@ -581,7 +605,19 @@ function render(opts = {}) {
   if (cls) flash($('.tb-text'), 'title-in');
   bindSearch();
   afterRender(anim);
+  fitStats(main);
 }
+/** Длинные числа в плитках («34 000») на узком экране уменьшаются, а не обрезаются. */
+function fitStats(root) {
+  root.querySelectorAll('.stat b').forEach((b) => {
+    b.style.fontSize = '';
+    if (!b.clientWidth) return;
+    let fs = parseFloat(getComputedStyle(b).fontSize), n = 0;
+    while (b.scrollWidth > b.clientWidth + 1 && fs > 13 && n++ < 10) { fs -= 1.5; b.style.fontSize = fs + 'px'; }
+  });
+}
+let fitTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { const m = document.getElementById('view'); if (m) fitStats(m); }, 150); });
 let busyTimer = 0;
 function updBusy() {
   const b = $('#busy');
@@ -973,7 +1009,7 @@ function payRow(p) {
 }
 function waBtn(phone, text, label = 'WhatsApp') {
   const u = waUrl(phone, text);
-  return u ? `<a class="btn wa" href="${esc(u)}" target="_blank" rel="noopener">${ic('wa', 2)}${esc(label)}</a>` : '';
+  return u ? `<a class="btn wa" href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(label)} в WhatsApp">${ic('wa', 2)}<span class="wa-l">${esc(label)}</span></a>` : '';
 }
 function telBtn(phone) {
   const u = telUrl(phone);
@@ -1065,8 +1101,9 @@ function viewMore() {
   return `<div class="more-grid"><div>
   <section class="section"><div class="list">
     <div class="row"><div class="check on" style="background:var(--accent);border-color:var(--accent)">${ic('user', 2)}</div>
-      <div class="main"><div class="title">${esc(d.me)}</div><div class="meta">${isMain() ? 'Главный менеджер: общие напоминания приходят вам' : 'Менеджер'}</div></div></div>
+      <div class="main"><div class="title">${esc(d.me)}</div><div class="meta">${isMain() ? 'Главный менеджер: общие напоминания приходят вам' : isAdmin() ? 'Администратор' : 'Менеджер'}</div></div></div>
   </div></section>
+  ${myPaySection()}
   ${profilesSection(d)}
 
   <section class="section"><div class="section-h"><h2>Telegram-напоминания</h2></div><div class="list"><div class="row"><div class="main">
@@ -1102,6 +1139,44 @@ function viewMore() {
   </div></section></div></div>`;
 }
 
+/* ---------- Моя зарплата (администратор на окладе, CONFIG.ADMINS) ---------- */
+const isAdmin = () => !!(S.d && (S.d.admins || []).includes(S.d.me)) && !isTeacher();
+const MY = { data: null, at: 0, loading: false, err: '' };
+const myKey = () => cacheKey() + '-mypay';
+async function myPayLoad(force) {
+  if (MY.loading || !isAdmin() || (!force && MY.at && Date.now() - MY.at < 60000)) return;
+  MY.loading = true; MY.err = '';
+  let r = null;
+  try {
+    r = await call('myPay', {});
+    MY.data = r.adm; MY.at = Date.now();
+    lsSet(myKey(), JSON.stringify(MY.data));
+  } catch (e) { MY.err = e.message; MY.at = Date.now(); } finally { MY.loading = false; }
+  if (S.view === 'more') render();
+  staleAgain('mypay', r, () => myPayLoad(true));
+}
+function myPaySection() {
+  if (!isAdmin()) return '';
+  if (!MY.data) { try { MY.data = JSON.parse(lsGet(myKey()) || 'null'); } catch { /* кеш повреждён */ } }
+  setTimeout(() => myPayLoad(), 0);
+  const head = '<div class="section-h"><h2>Моя зарплата</h2></div>';
+  if (!MY.data) {
+    return `<section class="section">${head}<div class="list"><div class="row"><div class="main">
+      <div class="title">${MY.err ? 'Не получилось посчитать' : 'Считаю…'}</div><div class="meta">${esc(MY.err || 'Оклад и бонус за записи')}</div></div></div></div></section>`;
+  }
+  const a = MY.data;
+  const ps = admPeriods(a).reverse();
+  const cur = ps[0];
+  const card = cur ? `<div class="my-pay">
+      <div class="my-pay-h">${cur.open ? 'Начислено пока' : 'К выплате'} · ${esc(admRange(cur))} · выплата ${esc(admPayTxt(cur))}</div>
+      <b class="my-pay-sum">${som(cur.total)}</b>
+      <div class="my-pay-m">оклад ${money(cur.base)} + ${esc(admSalesTxt(cur))}${cur.bonus ? ' = ' + money(cur.bonus) : ''}</div>
+    </div>` : '';
+  return `<section class="section">${head}${card}
+    <div class="list">${ps.slice(cur && cur.open ? 1 : 0, 7).map((x) => admRow(x, false)).join('') || ''}</div>
+    <p class="hint">${money(a.salary)} сом в месяц: половина 15-го (за 1–14 число) и половина 1-го (за 15-е – конец месяца). Сверху ${a.pct}% от абонемента каждого, кого вы записали на пробный («Кто записал» — вы) и кто оплатил первый абонемент.</p></section>`;
+}
+
 /* ---------- Скорость сервера ---------- */
 const SPEED_NAMES = {
   bootstrap: 'Обновление', tBootstrap: 'Обновление кабинета', grids: 'Часы для записи', slots: 'Часы на день', bookTrial: 'Запись на пробный',
@@ -1110,7 +1185,8 @@ const SPEED_NAMES = {
   students: 'Список учеников', tCard: 'Карточка ученика', studentInfo: 'Данные ученика', checkPhone: 'Проверка телефона',
   tResult: 'Итог пробного', tStudent: 'Ученик', tPay: 'Оплата', tFreeze: 'Заморозка', tSlot: 'Часы', tCorr: 'Корректировка ЗП',
   tMsg: 'Сообщение', tNote: 'Отзыв', dir: 'Панель директора', dirExpense: 'Расход', dirRecurring: 'Постоянный расход',
-  dirGoal: 'Цели', dirPaid: 'Выплата ЗП', dirZpAdd: 'Выплата ЗП', trialArchive: 'Архив пробных',
+  dirGoal: 'Цели', dirPaid: 'Выплата ЗП', dirZpAdd: 'Выплата ЗП', trialArchive: 'Архив пробных', myPay: 'Моя зарплата',
+  dirAdmPaid: 'Выплата ЗП администрации',
 };
 const fmtSec = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' с';
 const median = (a) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };

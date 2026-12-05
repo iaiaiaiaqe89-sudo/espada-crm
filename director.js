@@ -8,6 +8,7 @@
 const DR = { data: null, at: 0, loading: false, err: '', sec: '', month: '' }; // sec берём из памяти при первом показе
 const DR_SECS = [['over', 'Обзор'], ['fin', 'Финансы'], ['team', 'Преподаватели'], ['grow', 'Рост']];
 const DR_ZP_CAT = 'ЗП преподавателей';
+const DR_ADM_CAT = 'ЗП администрации';
 const isDirector = () => !!(S.d && S.d.director) && !isTeacher();
 
 const drCacheKey = () => cacheKey() + '-dir';
@@ -15,34 +16,41 @@ function drRestore() {
   if (DR.data) return;
   try { const c = JSON.parse(lsGet(drCacheKey()) || 'null'); if (c && c.income) DR.data = c; } catch { /* кеш повреждён */ }
 }
-async function drLoad(force, bg) {
+/**
+ * force — «Обновить»: сверка «Базы» в Apps Script; bg — та же сверка в фоне; quick — ещё раз из Cloudflare
+ * (воркер отдал устаревшую копию). После правок экран сначала мгновенно берётся из Cloudflare, а сверка идёт следом в фоне.
+ */
+async function drLoad(force, bg, quick, quiet) {
   if (DR.loading || !isDirector()) return;
-  if (!force && !bg && DR.at && Date.now() - DR.at < 3 * 60000) return;
+  if (!force && !bg && !quick && DR.at && Date.now() - DR.at < 3 * 60000) return;
   DR.loading = true; DR.err = '';
-  S.busy++; updBusy();
-  let again = false;
+  if (!quiet) { S.busy++; updBusy(); }
+  let again = false, d = null;
+  const dirty = !!DR.dirty;
   try {
-    // Cloudflare — мгновенно по таблицам; сверку «Базы» (новые оплаты, ученики) делает Apps Script:
-    // по «Обновить», после правок и раз в 20 минут в фоне
-    const slow = bg || !DR.data || !!force || !!DR.dirty;
-    const d = await call('dir', { fresh: !!force || !!DR.dirty }, { slow });
-    if (d.__fast && DR.data) {
-      ['start', 'finUrl', 'seen'].forEach((k) => { if (!(k in d)) d[k] = DR.data[k]; });
-      again = Date.now() - (DR.fullAt || 0) > 20 * 60000;
-    } else DR.fullAt = Date.now();
+    const slow = bg || !DR.data || !!force;
+    d = await call('dir', { fresh: slow && (!!force || dirty) }, { slow });
+    const fast = !!d.__fast;
+    if (fast && DR.data) ['start', 'finUrl', 'seen'].forEach((k) => { if (!(k in d)) d[k] = DR.data[k]; });
+    if (!d.adm && DR.data && DR.data.adm) d.adm = DR.data.adm; // старый Apps Script ещё без ЗП администрации
+    if (!fast) DR.fullAt = Date.now();
+    if (!fast && (slow || !dirty)) DR.dirty = false; // сверка «Базы» прошла
+    // полная сверка в фоне — не при тихой подгрузке после входа (её сделает почасовой tick или открытие вкладки)
+    again = !!DR.dirty || (!quiet && fast && Date.now() - (DR.fullAt || 0) > 20 * 60000);
     DR.data = d;
-    DR.at = Date.now(); DR.dirty = false;
+    DR.at = Date.now();
     lsSet(drCacheKey(), JSON.stringify(DR.data));
   } catch (e) {
     DR.err = e.message;
-    if (DR.data) toast(e.message, { err: true });
+    if (DR.data && !quiet) toast(e.message, { err: true });
   } finally {
     DR.loading = false;
-    S.busy--; updBusy();
+    if (!quiet) { S.busy--; updBusy(); }
   }
   if (S.view === 'dir') render();
   rerenderSheets();
   if (again) setTimeout(() => drLoad(false, true), 1500);
+  else staleAgain('dir', d, () => drLoad(false, false, true));
 }
 /** Изменение на сервере: ответ подменяет нужные списки (расходы, цели, ЗП…). */
 async function drRun(action, payload) {
@@ -89,10 +97,10 @@ const liveSt = () => (DR.data ? DR.data.students.filter((s) => s.st !== 'Выб�
 const isLeft = (e) => e === 'Выбыл' || e === 'Удалён из «Базы»';
 const isNew = (e) => e === 'Новый ученик' || e === 'Вернулся';
 
-/** Всё о месяце: деньги, ЗП, ученики, пробные. */
-function drMonth(ym) {
+/** Всё о месяце: деньги, ЗП, ученики, пробные. upto — только дни с 1-го по upto (сравнение «те же дни прошлого месяца»). */
+function drMonth(ym, upto) {
   const d = DR.data;
-  const inM = (x) => x.slice(0, 7) === ym;
+  const inM = (x) => x.slice(0, 7) === ym && (!upto || Number(x.slice(8, 10)) <= upto);
   const inc = d.income.filter((x) => inM(x.d));
   const exp = d.expenses.filter((x) => inM(x.d));
   const zp = d.zp.filter((x) => inM(payday(x.w)));
@@ -104,18 +112,78 @@ function drMonth(ym) {
   const moves = d.moves.filter((x) => inM(x.d));
   const trials = drTrials().filter((x) => inM(x.date));
   const income = sumBy(inc, (x) => x.s), expSum = sumBy(exp, (x) => x.s), zpSum = sumBy(zp, (x) => x.total);
+  // ЗП администрации — в месяц выплаты, как и ЗП преподавателей
+  const adm = admAll().filter((x) => inM(x.pay));
+  const admSum = sumBy(adm, (x) => x.sum);
   let students = null;
   if (ym === curYM()) students = liveSt().length;
   else { const last = d.days.filter((x) => inM(x.d)).pop(); if (last) students = last.st; }
   return {
-    ym, inc, exp, zp, byCat, incT, zpT, income, expSum, zpSum,
+    ym, inc, exp, zp, byCat, incT, zpT, income, expSum, zpSum, adm, admSum,
     zpPaid: sumBy(zp.filter((x) => x.paid), (x) => x.total),
-    cost: expSum + zpSum, profit: income - expSum - zpSum,
+    cost: expSum + zpSum + admSum, profit: income - expSum - zpSum - admSum,
     pays: inc.filter((x) => x.s > 0).length,
     newSt: moves.filter((x) => isNew(x.e)).length, left: moves.filter((x) => isLeft(x.e)).length, moves,
     tr: arStats(trials), trials, students, phase: drPhase(ym),
   };
 }
+/* ---------- Зарплата администраторов ---------- */
+
+const lastDayOf = (ym) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0).getDate();
+const halfOf = (ds) => ds.slice(0, 8) + (ds.slice(8) < '15' ? '01' : '15');
+/**
+ * Полумесяцы администратора с начала работы по сегодня: 1–14 → выплата 15-го, 15–конец → выплата 1-го.
+ * Оклад — половина месячного, бонус — pct % от абонементов тех, кто записался от него и оплатил в этот полумесяц.
+ */
+function admPeriods(a, upto = todayS()) {
+  const out = [];
+  if (!a || !a.from) return out;
+  const start = halfOf(a.from);
+  for (let from = start; from <= upto && out.length < 120;) {
+    const ym = from.slice(0, 7), first = from.slice(8) === '01';
+    const to = first ? ym + '-14' : `${ym}-${lastDayOf(ym)}`;
+    const pay = first ? ym + '-15' : shiftYM(ym, 1) + '-01';
+    // оплата до начала работы (внесли заранее) — в первый полумесяц
+    const sales = a.sales.filter((x) => (from === start ? x.d <= to : x.d >= from && x.d <= to));
+    const base = Math.round(a.salary / 2);
+    const bonus = Math.round((sumBy(sales, (x) => x.price) * a.pct) / 100);
+    const rec = (a.paid || []).find((x) => x.from === from) || null;
+    out.push({ who: a.name, pct: a.pct, from, to, pay, base, bonus, sales, total: base + bonus, rec, sum: rec ? rec.s : base + bonus,
+      open: to >= upto });
+    from = first ? ym + '-15' : shiftYM(ym, 1) + '-01';
+  }
+  return out;
+}
+const admAll = () => (DR.data && DR.data.adm ? DR.data.adm.flatMap((a) => admPeriods(a)) : []);
+const admRange = (x) => {
+  const [a, b] = [Number(x.from.slice(8)), Number(x.to.slice(8))];
+  return `${a}–${b} ${MON[Number(x.to.slice(5, 7)) - 1]}`;
+};
+const admPayTxt = (x) => `${Number(x.pay.slice(8))} ${MON[Number(x.pay.slice(5, 7)) - 1]}`;
+const admSalesTxt = (x) => (x.sales.length
+  ? `${x.pct}% с ${x.sales.length} ${plural(x.sales.length, ['записи', 'записей', 'записей'])}`
+  : `${x.pct}% с записей — пока нет`);
+/** Строка полумесяца: в «Финансах» директора (с кнопкой) и в «Моей зарплате» (без). */
+function admRow(x, withBtn) {
+  const t = todayS();
+  const due = !x.rec && !x.open;
+  const pill = x.rec ? (withBtn ? '' : `<span class="pill green">${ic('check', 3)} выплачено ${esc(ddmm(x.rec.d).slice(0, 5))}</span>`)
+    : x.open ? '<span class="pill amber">идёт</span>'
+      : `<span class="pill ${withBtn && x.pay < t ? 'red' : 'amber'}">${x.pay <= t ? (withBtn ? 'к выплате' : 'ждёт выплаты') : 'выплата ' + admPayTxt(x)}</span>`;
+  const k = 'adm' + x.who + x.from;
+  const openList = !!S.expanded[k];
+  const list = openList && x.sales.length ? `<div class="adm-sales">${x.sales.map((s) => `<div><span>${esc(s.n)} <small class="muted">${esc(s.t)} · оплата ${esc(ddmm(s.d).slice(0, 5))}</small></span>
+      <b>${money(s.price)} → ${money(Math.round((s.price * x.pct) / 100))}</b></div>`).join('')}</div>` : '';
+  const btn = !withBtn ? '' : x.rec
+    ? `<button type="button" class="btn ok dr-paid" data-act="admPaid" data-who="${esc(x.who)}" data-from="${x.from}" data-v="0" title="Отметил(а): ${esc(x.rec.by)}">${ic('check', 2.6)}${esc(ddmm(x.rec.d).slice(0, 5))}</button>`
+    : `<button type="button" class="btn ${due ? 'primary' : ''} dr-paid" data-act="admPaid" data-who="${esc(x.who)}" data-from="${x.from}" data-v="1">Выплачено</button>`;
+  return `<div class="row dr-zp-row adm-row ${x.sales.length ? 'tap' : ''}" ${x.sales.length ? `data-act="admOpen" data-k="${esc(k)}"` : ''}>
+      <div class="main"><div class="title">${withBtn ? esc(x.who) + ' · ' : ''}${esc(admRange(x))} ${pill}</div>
+        <div class="meta">оклад ${money(x.base)} + ${esc(admSalesTxt(x))}${x.bonus ? ' = ' + money(x.bonus) : ''}${x.open ? ' · выплата ' + admPayTxt(x) : ''}${x.rec && x.rec.s !== x.total ? ` · начислено ${money(x.total)}` : ''}${x.rec && x.rec.m ? ' · ' + esc(x.rec.m) : ''}
+          ${x.sales.length ? `<span class="dr-fold ${openList ? 'open' : ''}">${ic('chev', 2.4)}</span>` : ''}</div>${list}</div>
+      <b class="dr-sum">${money(x.sum)}</b>${btn}</div>`;
+}
+
 /** Полоса как в отчёте по пробным, но сумма — деньгами. */
 function drBar(label, val, total, cls, sub, o = {}) {
   const w = total ? Math.max(val > 0 ? 2 : 0, Math.round((val / total) * 100)) : 0;
@@ -144,6 +212,11 @@ function drAlerts() {
   const unpaid = d.zp.filter((x) => payday(x.w) < t && !x.paid && x.total > 0);
   if (unpaid.length) out.push({ lvl: 'red', ic: 'wallet', title: `ЗП не отмечена выплаченной: ${som(sumBy(unpaid, (x) => x.total))}`,
     meta: [...new Set(unpaid.map((x) => x.t))].join(', '), go: 'fin:dr-zp' });
+  admAll().filter((x) => !x.rec && !x.open && x.pay <= addDays(t, 1)).forEach((x) => {
+    out.push({ lvl: x.pay < t ? 'red' : x.pay === t ? 'amber' : 'info', ic: 'wallet',
+      title: `${x.pay < t ? 'ЗП не отмечена выплаченной' : x.pay === t ? 'Сегодня выплата' : 'Завтра выплата'}: ${x.who} — ${som(x.total)}`,
+      meta: `за ${admRange(x)}: оклад ${money(x.base)} + ${admSalesTxt(x)}${x.bonus ? ' = ' + money(x.bonus) : ''}`, go: 'fin:dr-adm' });
+  });
   const noRes = trialsNoResult();
   if (noRes.length) out.push({ lvl: 'amber', ic: 'trial', title: `Пробные без итога: ${noRes.length}`,
     meta: [...new Set(noRes.map((x) => x.teacher))].join(', '), go: 'trials:—' });
@@ -229,11 +302,14 @@ function viewDir() {
 
 /* Обзор */
 function drOverview() {
-  const ym = DR.month, m = drMonth(ym), pm = drMonth(shiftYM(ym, -1));
+  const ym = DR.month, m = drMonth(ym);
   const isCur = ym === curYM();
-  const stats = `<div class="hello dr-hello">
-    ${drStat(kSom(m.income), 'поступления' + deltaTxt(m.income, pm.income, pm.phase))}
-    ${drStat(kSom(m.cost), 'расходы и ЗП' + deltaTxt(m.cost, pm.cost, pm.phase))}
+  // текущий месяц ещё идёт: сравниваем с теми же днями прошлого, а не с целым месяцем
+  const day = isCur ? Number(todayS().slice(8)) : 0;
+  const pm = drMonth(shiftYM(ym, -1), day), mm = day ? drMonth(ym, day) : m;
+  const stats = `<div class="hello dr-hello" ${day ? `title="Изменение — к 1–${day} ${MON[Number(shiftYM(ym, -1).slice(5)) - 1]}"` : ''}>
+    ${drStat(kSom(m.income), 'поступления' + deltaTxt(mm.income, pm.income, pm.phase))}
+    ${drStat(kSom(m.cost), 'расходы и ЗП' + deltaTxt(mm.cost, pm.cost, pm.phase))}
     ${drStat(kSom(m.profit), m.profit < 0 ? 'убыток' : 'прибыль', m.profit < 0)}
     ${drStat(m.students == null ? '—' : m.students, isCur ? plural(m.students || 0, ['учится', 'учатся', 'учатся']) : 'учились в конце')}
   </div>`;
@@ -272,6 +348,7 @@ function drOverview() {
     ${kv('Выбыли', m.left)}
     ${kv('Пробные', `${m.tr.booked} · записались ${m.tr.won}${m.tr.pct != null ? ` (${m.tr.pct}%)` : ''}`)}
     ${kv('ЗП преподавателей', `${som(m.zpSum)}${m.zpSum ? ` · выплачено ${som(m.zpPaid)}` : ''}`)}
+    ${m.adm.length ? kv('ЗП администрации', som(m.admSum)) : ''}
     ${isCur ? kv('Долги учеников', som(sumBy(live, (s) => Math.max(0, s.debt)))) : ''}
     ${isCur ? kv('В заморозке', live.filter((s) => s.st === 'Заморозка').length) : ''}
   </div>`);
@@ -296,22 +373,26 @@ function drFinance() {
   const stats = `<div class="hello dr-hello">
     ${drStat(kSom(m.income), 'поступления')}
     ${drStat(kSom(m.expSum), 'расходы')}
-    ${drStat(kSom(m.zpSum), 'ЗП преподавателей')}
+    ${drStat(kSom(m.zpSum + m.admSum), 'зарплаты')}
     ${drStat(kSom(m.profit), m.profit < 0 ? 'убыток' : 'прибыль', m.profit < 0)}
   </div>`;
   const kv = (k, v, cls = '') => `<div class="k">${k}</div><div class="${cls}">${v}</div>`;
+  const admPaidSum = sumBy(m.adm.filter((x) => x.rec), (x) => x.sum);
   const margin = m.income ? Math.round((m.profit / m.income) * 100) : null;
   const summary = tSec('Итог месяца', null, `<div class="list kv dr-kv">
     ${kv('Поступления', som(m.income))}
     ${kv('− Расходы', som(m.expSum))}
-    ${kv('− ЗП преп.', som(m.zpSum) + (m.zpSum ? ` <small class="muted">выплачено ${money(m.zpPaid)}</small>` : ''))}
+    ${kv('− ЗП преп.', som(m.zpSum) + (m.zpSum ? ` <small class="muted">${m.zpPaid ? 'выплачено ' + money(m.zpPaid) : 'ещё не выплачено'}</small>` : ''))}
+    ${m.adm.length ? kv('− ЗП админ.', som(m.admSum) + ` <small class="muted">${admPaidSum ? 'выплачено ' + money(admPaidSum) : 'ещё не выплачено'}</small>`) : ''}
     ${kv('= Прибыль', `<b>${som(m.profit)}</b>${margin != null ? ` <small class="muted">${margin}% от поступлений</small>` : ''}`, m.profit < 0 ? 'neg' : '')}
   </div>`);
-  const cats = Object.entries(m.byCat);
+  const byCat = { ...m.byCat };
+  if (m.admSum) byCat[DR_ADM_CAT] = (byCat[DR_ADM_CAT] || 0) + m.admSum;
+  const cats = Object.entries(byCat);
   if (m.zpSum) cats.push([DR_ZP_CAT, m.zpSum]);
   cats.sort((a, b) => b[1] - a[1]);
   const catBars = tSec('Расходы по статьям', m.cost ? money(m.cost) : null, `<div class="list">${cats.length
-    ? cats.map(([c, s]) => drBar(c, s, m.cost, c === DR_ZP_CAT ? 'amber' : '')).join('')
+    ? cats.map(([c, s]) => drBar(c, s, m.cost, c === DR_ZP_CAT || c === DR_ADM_CAT ? 'amber' : '')).join('')
     : emptyState('Расходов за месяц нет', 'wallet')}</div>`);
   const incT = Object.entries(m.incT).sort((a, b) => b[1] - a[1]);
   const incBars = tSec('Поступления по преподавателям', m.income ? money(m.income) : null, `<div class="list">${incT.length
@@ -356,12 +437,19 @@ function drFinance() {
       <button type="button" class="link-btn" data-act="drZpAdd">${ic('plus', 2.4)}Выплата</button></div>
     <div class="list">${zpBody}</div></section>`;
 
+  // ЗП администрации: полумесяцы с выплатой в этом месяце + идущий сейчас
+  const admList = admAll().filter((x) => x.pay.slice(0, 7) === ym || (ym === curYM() && x.open)).sort((a, b) => (a.from < b.from ? 1 : -1));
+  const admins = (d.adm || []);
+  const adm = admins.length ? `<section class="section" id="dr-adm"><div class="section-h"><h2>Зарплата администрации</h2>${m.admSum ? `<span class="count">${money(m.admSum)}</span>` : ''}</div>
+    <div class="list">${admList.length ? admList.map((x) => admRow(x, true)).join('') : emptyState('В этом месяце выплат администрации нет', 'wallet')}</div>
+    <p class="hint">${admins.map((a) => `${esc(a.name)}: ${money(a.salary)} в месяц — половина 15-го (за 1–14 число) и половина 1-го (за 15-е – конец месяца), сверху ${a.pct}% от абонемента каждого, кого ${esc(a.name)} записала на пробный и кто оплатил.`).join(' ')} Сумму при выплате можно поправить.</p></section>` : '';
+
   const recRows = d.recurring.map((x) => `<div class="row tap ${x.on ? '' : 'done'}" data-act="drRec" data-id="${esc(x.id)}">
       <div class="main"><div class="title">${esc(x.c)}${x.on ? '' : ' <span class="pill">на паузе</span>'}</div>
         <div class="meta">каждый месяц ${x.day}-го${x.m ? ' · ' + esc(x.m) : ''}</div></div>
       <b class="dr-sum">${money(x.s)}</b></div>`).join('');
-  const recurring = tSec('Постоянные расходы', d.recurring.length ? money(sumBy(d.recurring.filter((x) => x.on), (x) => x.s)) + ' в мес.' : null,
-    `<div class="list">${recRows || emptyState('Аренда, ЗП администрации, интернет — добавьте один раз, и они будут записываться сами каждый месяц', 'clock')}</div>`,
+  const recurring = tSec('Постоянные расходы', d.recurring.length ? money(sumBy(d.recurring.filter((x) => x.on), (x) => x.s)) + '/мес' : null,
+    `<div class="list">${recRows || emptyState('Аренда, интернет, подписки — добавьте один раз, и они будут записываться сами каждый месяц', 'clock')}</div>`,
     `<button type="button" class="link-btn" data-act="drNewRec">${ic('plus', 2.4)}Добавить</button>`);
 
   const months = [];
@@ -372,12 +460,12 @@ function drFinance() {
   const table = tSec('По месяцам', null, `<div class="list ar-scroll"><table class="table ar-table dr-table">
     <thead><tr><th>Месяц</th><th>Поступления</th><th>Расходы</th><th>ЗП</th><th>Прибыль</th></tr></thead>
     <tbody>${months.map((x) => `<tr class="tap ${x.ym === ym ? 'on' : ''}" data-act="drSetMonth" data-v="${x.ym}"><td>${esc(ymShort(x.ym))}${x.phase === 'before' ? '*' : ''}</td>
-      <td>${money(x.income)}</td><td>${x.phase === 'before' ? '—' : money(x.expSum)}</td><td>${x.phase === 'before' ? '—' : money(x.zpSum)}</td>
+      <td>${money(x.income)}</td><td>${x.phase === 'before' ? '—' : money(x.expSum)}</td><td>${x.phase === 'before' ? '—' : money(x.zpSum + x.admSum)}</td>
       <td class="${x.profit < 0 ? 'neg' : ''}">${x.phase === 'before' ? '—' : money(x.profit)}</td></tr>`).join('')}</tbody></table></div>`);
 
   return stats + drPhaseNote(m) + `<div class="t-cols dr-cols">
       <div>${summary}${catBars}${incBars}${actions}</div>
-      <div>${expenses}${zp}${recurring}${table}</div>
+      <div>${expenses}${zp}${adm}${recurring}${table}</div>
     </div>
     <p class="hint">Все записи хранятся в закрытой таблице «Эспада — Финансы» — её видит только владелец аккаунта. «Выплачено» у зарплаты записывает выплату и в журнал на листе «Зарплаты» — преподаватель увидит её в своём кабинете.</p>`;
 }
@@ -618,6 +706,50 @@ function openZpAdd() {
   });
 }
 
+/** Выплата администратору: сумма по расчёту, но её можно поправить (аванс, неполный период). */
+function openAdmPay(x) {
+  openSheet(() => sheetHead(`${esc(x.who)} · ${esc(admRange(x))}`) + `
+    <div class="list kv dr-kv">
+      <div class="k">Оклад</div><div>${som(x.base)}</div>
+      <div class="k">Бонус ${x.pct}%</div><div>${x.sales.length ? `${som(x.bonus)} <small class="muted">${x.sales.length} ${plural(x.sales.length, ['запись', 'записи', 'записей'])}</small>` : '—'}</div>
+      <div class="k">Итого</div><div><b>${som(x.total)}</b></div>
+    </div>
+    ${x.sales.length ? `<div class="adm-sales">${x.sales.map((s) => `<div><span>${esc(s.n)} <small class="muted">${esc(s.t)}</small></span><b>${money(s.price)} → ${money(Math.round((s.price * x.pct) / 100))}</b></div>`).join('')}</div>` : ''}
+    <div class="field"><label for="a-sum">Выплачено, сом</label><input class="input" id="a-sum" type="number" inputmode="numeric" value="${x.total}"></div>
+    <div class="field"><label for="a-com">Комментарий</label><input class="input" id="a-com" placeholder="Например: аванс 3 000 выдан раньше" autocomplete="off"></div>
+    <div class="sheet-foot"><button class="btn primary lg" id="a-save">Отметить выплату</button></div>`, {
+    small: true,
+    after: (sh) => {
+      $('#a-save', sh.panel).onclick = () => {
+        const sum = Number($('#a-sum', sh.panel).value);
+        if (!(sum > 0)) return toast('Укажите сумму', { err: true });
+        const comment = $('#a-com', sh.panel).value;
+        sh.close();
+        admSave(x, true, sum, comment);
+      };
+    },
+  });
+}
+async function admSave(x, paid, sum, comment) {
+  if (paid) buzz(10);
+  // сразу на экране, сервер — следом
+  const a = DR.data.adm.find((q) => q.name === x.who);
+  const before = a.paid.slice();
+  a.paid = a.paid.filter((q) => q.from !== x.from);
+  if (paid) a.paid.push({ from: x.from, who: x.who, base: x.base, pct: x.bonus, s: sum, d: todayS(), by: S.d.me, m: comment || '' });
+  render();
+  try {
+    const r = await drRun('dirAdmPaid', { who: x.who, period: x.from, paid, sum, base: x.base, pct: x.bonus, comment });
+    DR.data.adm.forEach((q) => { q.paid = (r.admPaid || []).filter((p) => p.who === q.name); });
+    delete DR.data.admPaid;
+    lsSet(drCacheKey(), JSON.stringify(DR.data));
+    render();
+    toast(paid ? `${x.who}: ${money(sum)} сом — выплачено` : `${x.who}: отметка о выплате снята`, paid ? {
+      action: 'Отменить', onAction: () => admSave(x, false),
+    } : {});
+  } catch { a.paid = before; render(); }
+}
+
 /* ---------- Отчёт и выгрузка ---------- */
 
 function drReportText(ym) {
@@ -627,6 +759,7 @@ function drReportText(ym) {
   L.push(`Расходы: ${som(m.expSum)}`);
   Object.entries(m.byCat).sort((a, b) => b[1] - a[1]).forEach(([c, s]) => L.push(`• ${c}: ${money(s)}`));
   L.push(`ЗП преподавателей: ${som(m.zpSum)}${m.zpSum ? ` (выплачено ${money(m.zpPaid)})` : ''}`);
+  m.adm.forEach((x) => L.push(`ЗП администрации, ${x.who} за ${admRange(x)}: ${som(x.sum)} (оклад ${money(x.base)} + ${admSalesTxt(x)})${x.rec ? '' : ' — не выплачено'}`));
   L.push(`Прибыль: ${som(m.profit)}`);
   L.push('');
   L.push(`Пробные: ${m.tr.booked}, записались ${m.tr.won} (${pctS(m.tr.pct)})`);
@@ -648,6 +781,7 @@ function drCsvText(ym) {
     ...m.inc.map((x) => [x.d, 'Поступление: ' + x.k, x.t, x.n, x.s]),
     ...m.exp.map((x) => [x.d, 'Расход', x.c, x.m, -x.s]),
     ...m.zp.map((x) => [payday(x.w), 'ЗП за неделю с ' + ddmm(x.w) + (x.paid ? ' (выплачено)' : ''), x.t, x.sch, -x.total]),
+    ...m.adm.map((x) => [x.pay, 'ЗП администрации за ' + admRange(x) + (x.rec ? ' (выплачено)' : ''), x.who, `оклад ${x.base} + ${admSalesTxt(x)}`, -x.sum]),
   ].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((r) => [ddmm(r[0]), ...r.slice(1)]);
   return '﻿' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n');
 }
@@ -678,6 +812,19 @@ const DR_ACT = {
   drRec(el) { const x = DR.data.recurring.find((e) => e.id === el.dataset.id); if (x) openRecurring(x); },
   drGoals() { openGoals(DR.month || curYM()); },
   drZpAdd() { openZpAdd(); },
+  admOpen(el, e) {
+    if (e && e.target.closest('button')) return;
+    const k = el.dataset.k; S.expanded[k] = !S.expanded[k]; render();
+  },
+  admPaid(el) {
+    const x = admAll().find((p) => p.who === el.dataset.who && p.from === el.dataset.from);
+    if (!x) return;
+    if (el.dataset.v === '0') {
+      return confirmSheet({ title: 'Снять отметку о выплате?', text: `${esc(x.who)} · ${esc(admRange(x))} · ${money(x.sum)} сом. Запись уберётся с листа «ЗП администрации».`,
+        ok: 'Снять', onOk: () => admSave(x, false) });
+    }
+    openAdmPay(x);
+  },
   drPaid(el) {
     const paid = el.dataset.v === '1';
     const w = el.dataset.w, t = el.dataset.t, row = Number(el.dataset.row) || 0;
