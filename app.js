@@ -14,8 +14,14 @@ const parseD = (s) => {
   const [hh, mm] = s.length > 10 ? s.slice(11, 16).split(':').map(Number) : [0, 0];
   return new Date(y, m - 1, d, hh, mm);
 };
-const todayS = () => dStr(new Date());
-const nowS = () => dtStr(new Date());
+/**
+ * Время по Бишкеку (UTC+6, без перехода на летнее), где бы ни был телефон: у возвращённой даты «местные» часы и день —
+ * бишкекские. Все «сегодня», «сейчас», «просрочено» считаются от неё, а не от пояса устройства.
+ */
+const bkAt = (ms) => new Date(ms + (new Date(ms).getTimezoneOffset() + 360) * 60000);
+const bkNow = () => bkAt(Date.now());
+const todayS = () => dStr(bkNow());
+const nowS = () => dtStr(bkNow());
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return dStr(d); };
 const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const MONF = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -38,7 +44,7 @@ function dueLabel(due) {
 }
 function ago(dt) {
   if (!dt) return '';
-  const m = Math.round((Date.now() - parseD(dt).getTime()) / 60000);
+  const m = Math.round((bkNow().getTime() - parseD(dt).getTime()) / 60000);
   if (m < 2) return 'только что';
   if (m < 60) return `${m} мин`;
   if (m < 60 * 24) return `${Math.round(m / 60)} ч`;
@@ -61,7 +67,7 @@ function prettyPhone(p) {
   const d = normPhone(p);
   if (d.length === 12 && d.startsWith('996')) {
     const l = '0' + d.slice(3);
-    return `${l.slice(0, 4)} ${l.slice(4, 7)} ${l.slice(7)}`;
+    return `${l.slice(0, 4)}\u00a0${l.slice(4, 7)}\u00a0${l.slice(7)}`; // неразрывно: номер не рвётся переносом
   }
   return String(p || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
 }
@@ -436,6 +442,45 @@ async function run(action, payload, optimistic) {
   }
 }
 
+/* ---------- Удаление с отменой ---------- */
+/**
+ * Строка пропадает с экрана сразу, а запрос на сервер уходит через 6 с — пока висит уведомление с «Отменить».
+ * «Отменить» возвращает строку на место, до сервера дело не доходит. Пока удаление ждёт, каждая перерисовка снова
+ * прячет строку (даже если свежие данные пришли с ней). Если приложение свернули или закрыли — запрос уходит сразу,
+ * чтобы удаление не потерялось. Ошибка сервера — строка возвращается, ошибка видна в уведомлении.
+ */
+const PENDING_DEL = new Set();
+const UNDO_MS = 6000;
+function deleteLater({ msg, apply, undo, commit }) {
+  const job = { apply, state: '' };
+  const finish = () => { PENDING_DEL.delete(job); clearTimeout(job.timer); if (job.toast) job.toast.hide(); };
+  job.fire = () => {
+    if (job.state) return;
+    job.state = 'sent'; finish();
+    commit().catch(() => { flipRender(() => { undo(); render(); }); });
+  };
+  PENDING_DEL.add(job);
+  flipRender(() => { apply(); render(); });
+  job.timer = setTimeout(job.fire, UNDO_MS);
+  job.toast = toast(msg, {
+    action: 'Отменить', ms: UNDO_MS,
+    onAction: () => {
+      if (job.state) return;
+      job.state = 'undone'; finish();
+      flipRender(() => { undo(); render(); });
+      toast('Удаление отменено');
+    },
+  });
+}
+const flushDeletes = () => [...PENDING_DEL].forEach((j) => j.fire());
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDeletes(); });
+addEventListener('pagehide', flushDeletes);
+/** Вернуть элемент в массив на прежнее место (если его там ещё нет). */
+function putBack(arr, item, idx, key) {
+  if (!arr || arr.some((x) => x[key] === item[key])) return;
+  arr.splice(Math.min(Math.max(idx, 0), arr.length), 0, item);
+}
+
 /* ============================== Выборки ============================== */
 
 const me = () => S.d.me;
@@ -484,7 +529,7 @@ function dismissed() {
 function paymentsDue() {
   const m = dismissed();
   const days = Number(S.d.settings['Снова напомнить об оплате через (дней)']) || 3;
-  const limit = dtStr(new Date(Date.now() - days * 86400000));
+  const limit = dtStr(bkAt(Date.now() - days * 86400000));
   return S.d.payments.filter((p) => !(m[p.key] && m[p.key] > limit));
 }
 function trialsToday() {
@@ -567,6 +612,7 @@ function shell() {
       <header class="topbar">
         <div class="tb-logo">${LOGO}</div>
         <div class="tb-text" style="flex:1;min-width:0"><h1 id="tbTitle"></h1><div class="sub" id="tbSub"></div></div>
+        ${teacher ? '' : `<button class="icon-btn" data-act="gsearch" aria-label="Поиск по имени и телефону" title="Поиск (/ или Ctrl K)" aria-keyshortcuts="/ Control+K Meta+K">${ic('search')}</button>`}
         <button class="icon-btn" id="busy" data-act="refresh" aria-label="Обновить" title="Обновить">${ic('refresh')}</button>
       </header>
       <main id="view"></main>
@@ -582,6 +628,7 @@ function shell() {
  */
 function render(opts = {}) {
   if (!S.d) return;
+  PENDING_DEL.forEach((j) => j.apply()); // удалённое, но ещё не отправленное, не возвращается со свежими данными
   const anim = opts.anim && !reduced() ? opts.anim : '';
   const teacher = isTeacher();
   const mode = (teacher ? 't:' : 'm:') + (S.as || '') + (isDirector() ? ':dir' : '');
@@ -993,6 +1040,7 @@ function viewToday() {
     pay += sec('sec-pays', 'Напомнить об оплате', pays.length || null,
       pays.length ? list('pays', pays, payRow) : `<div class="list">${emptyState('Всем напомнили')}</div>`);
   }
+  pay += freeSection(sec);
   return stats + `<div class="today-grid"><div class="g1">${left}</div><div class="g2">${right}</div><div class="g3">${pay}</div></div>`;
 }
 
@@ -1083,7 +1131,7 @@ function payRow(p) {
   const text = debt ? tpl('долг', { 'имя': p.name, 'долг': p.debt }) : tpl('продление', { 'имя': p.name, 'дата': ruDate(p.nextDate) });
   return `<div class="row">
     <div class="main">
-      <div class="title"><a data-act="stOpen" data-teacher="${esc(p.teacher)}" data-name="${esc(p.name)}">${esc(p.name)}</a> <span class="pill ${debt ? 'red' : 'amber'}">${esc(p.status)}${debt && p.debt ? ' ' + esc(p.debt) : ''}</span></div>
+      <div class="title"><a data-act="stOpen" data-teacher="${esc(p.teacher)}" data-name="${esc(p.name)}">${esc(p.name)}</a> <span class="pill ${debt ? 'red' : 'amber'}">${esc(p.status)}${debt && p.debt ? ' ' + esc(moneyTxt(p.debt)) : ''}</span></div>
       <div class="meta">${[p.teacher, p.nextDate ? 'оплата ' + ruDate(p.nextDate) : '', prettyPhone(p.phone)].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="acts"><div class="actions">
         ${p.phone ? waBtn(p.phone, text, 'Напомнить') + telBtn(p.phone) : '<span class="pill">нет телефона в базе</span>'}
@@ -1225,7 +1273,7 @@ function viewMore() {
     <div class="seg">${Object.entries(SKINS).map(([k, label]) => `<label class="chip"><input type="radio" name="skin" value="${k}"
       ${(lsGet('espada-skin') || 'brand') === k ? 'checked' : ''} data-skin-pick><span>${label}</span></label>`).join('')}</div>
     <p class="hint">Выбор сохраняется на этом устройстве.</p>
-    <p class="hint kbd-hint">Клавиши: <kbd>N</kbd> новый пробный, <kbd>E</kbd> новый ученик, <kbd>P</kbd> оплата, <kbd>/</kbd> поиск, <kbd>Esc</kbd> закрыть окно.</p>
+    <p class="hint kbd-hint">Клавиши: <kbd>N</kbd> новый пробный, <kbd>E</kbd> новый ученик, <kbd>P</kbd> оплата, <kbd>/</kbd> или <kbd>Ctrl K</kbd> поиск везде, <kbd>Esc</kbd> закрыть окно.</p>
     ${APP_VERSION ? `<p class="hint">Версия приложения: ${esc(APP_VERSION)}</p>` : ''}
     <p class="hint skin-credit">Шрифт Gros Ventre — Dimitri Antonov, Blue Curve Designstudio (CC BY 4.0). Буквы Ү Ө Ң — из Montserrat (SIL OFL 1.1).</p></section>
 
@@ -1237,7 +1285,7 @@ function viewMore() {
 
   <section class="section"><div class="menu">
     ${speedButton()}
-    <button data-act="refresh">${ic('refresh')}<span>Обновить данные</span><small>${S.loadedAt ? 'обновлено ' + ago(dtStr(new Date(S.loadedAt))) + (ago(dtStr(new Date(S.loadedAt))) === 'только что' ? '' : ' назад') : ''}</small></button>
+    <button data-act="refresh">${ic('refresh')}<span>Обновить данные</span><small>${S.loadedAt ? 'обновлено ' + ago(dtStr(bkAt(S.loadedAt))) + (ago(dtStr(bkAt(S.loadedAt))) === 'только что' ? '' : ' назад') : ''}</small></button>
     ${CFG.demo ? `<button data-act="demoReset">${ic('refresh')}<span>Сбросить демо-данные</span></button>` : ''}
     <button data-act="logout" style="color:var(--red)">${ic('x')}<span>${CFG.demo ? 'Выйти из демо' : 'Выйти'}</span></button>
   </div></section></div></div>`;
@@ -1278,7 +1326,7 @@ function myPaySection() {
     </div>` : '';
   return `<section class="section">${head}${card}
     <div class="list">${ps.slice(cur && cur.open ? 1 : 0, 7).map((x) => admRow(x, false)).join('') || ''}</div>
-    <p class="hint">${money(a.salary)} сом в месяц: половина 15-го (за 1–14 число) и половина 1-го (за 15-е – конец месяца). Сверху ${a.pct}% от абонемента каждого, кого вы записали на пробный («Кто записал» — вы) и кто оплатил первый абонемент.</p></section>`;
+    <p class="hint">${som(a.salary)} в месяц: половина 15-го (за 1–14 число) и половина 1-го (за 15-е – конец месяца). Сверху ${a.pct}% от абонемента каждого, кого вы записали на пробный («Кто записал» — вы) и кто оплатил первый абонемент.</p></section>`;
 }
 
 /* ---------- Скорость сервера ---------- */
@@ -1294,7 +1342,7 @@ const SPEED_NAMES = {
 };
 const fmtSec = (ms) => (ms / 1000).toFixed(1).replace('.', ',') + ' с';
 const median = (a) => { if (!a.length) return 0; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
-const speedWhen = (t) => { const d = new Date(t); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const speedWhen = (t) => { const d = bkAt(t); return `${p2(d.getDate())}.${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 function speedButton() {
   const l = speedLog().filter((e) => e.ok);
   const note = l.length ? 'обычно ' + fmtSec(median(l.slice(-20).map((e) => e.rt))) : 'пока нет замеров';
@@ -1390,7 +1438,9 @@ function openSheet(build, opts = {}) {
     render() {
       panel.innerHTML = '<div class="grabber"></div>' + build(sh);
       const h = $('.sheet-h h3', panel); // имя окна для экранного диктора — его заголовок
-      if (h) { h.id = 'sh-t-' + uid; panel.setAttribute('aria-labelledby', h.id); }
+      // у карточки ученика и пробного заголовок пустой, имя — крупно в шапке: тогда окно называется по нему
+      const nm = h && !h.textContent.trim() && $('.lead-head .nm', panel);
+      if (nm) { nm.id = 'sh-t-' + uid; panel.setAttribute('aria-labelledby', nm.id); } else if (h) { h.id = 'sh-t-' + uid; panel.setAttribute('aria-labelledby', h.id); }
       if (opts.after) opts.after(sh);
     },
     onClose: opts.onClose,
@@ -1589,6 +1639,57 @@ function slotsFrom(vals, teacher, date) {
   return { date, dayOff, slots };
 }
 
+/* ---------- Места в группах ---------- */
+const GROUP_MAX = 6;
+/** Сколько занято в часе: учеников из ячейки «N чел.: …» и пробных на этот день. Полная — 6 и больше или так отмечено в расписании. */
+function seatsOf(s) {
+  const n = parseInt((String(s.who || '').match(/^\s*(\d+)\s*чел/) || [])[1], 10) || 0;
+  const tr = (s.trials || []).length;
+  return { n, tr, left: Math.max(0, GROUP_MAX - n - tr), full: s.type === 'Гр. полная' || n + tr >= GROUP_MAX };
+}
+const isGroupSlot = (s) => s.status === 'group' || s.type === 'Гр. полная';
+const seatsTxt = (k) => `${k} ${plural(k, ['место', 'места', 'мест'])}`;
+
+/** Свободные места сегодня по всем преподавателям: группы с местами и пустые часы, которые ещё впереди. null — сетки ещё не пришли. */
+let freeTried = 0;
+function freeToday() {
+  if (GR.old) return [];
+  const fresh = GR.g && Date.now() - GR.at < 120000;
+  if (!fresh && !GR.p && Date.now() - freeTried > 60000) {
+    freeTried = Date.now();
+    loadGrids().then((g) => { if (g && S.view === 'today') render(); });
+  }
+  if (!GR.g) return null;
+  const t = todayS(), now = nowS().slice(11, 16);
+  return S.d.teachers.map((teacher) => {
+    if (!GR.g[teacher]) return null;
+    const r = slotsFrom(GR.g[teacher], teacher, t);
+    const items = r.slots.filter((s) => s.time >= now && s.status !== 'off' && s.status !== 'busy').map((s) => {
+      if (s.status === 'free' && !s.trials.length) return { time: s.time, kind: 'free' };
+      const z = seatsOf(s);
+      return z.full ? null : { time: s.time, kind: 'group', left: z.left, n: z.n + z.tr };
+    }).filter(Boolean);
+    return items.length ? { teacher, items } : null;
+  }).filter(Boolean);
+}
+function freeSection(sec) {
+  const fr = freeToday();
+  const title = 'Свободные места сегодня';
+  if (fr === null) return sec('sec-free', title, null, `<div class="list">${loadingState('Загружаю расписание преподавателей…')}</div>`);
+  if (parseD(todayS()).getDay() === 0) return '';
+  const seats = fr.reduce((a, x) => a + x.items.reduce((b, i) => b + (i.left || 0), 0), 0);
+  const hours = fr.reduce((a, x) => a + x.items.filter((i) => i.kind === 'free').length, 0);
+  const count = [seats ? seatsTxt(seats) : '', hours ? `${hours} ч` : ''].filter(Boolean).join(' · ') || null;
+  const body = fr.length ? `<div class="list">${fr.map((x) => `<div class="row free-row"><div class="main">
+      <div class="title">${esc(x.teacher)}</div>
+      <div class="seat-chips">${x.items.map((i) => `<button type="button" class="slot ${i.kind === 'free' ? 'free' : 'group'} ${i.left === 1 ? 'last' : ''}" data-act="bookAt" data-teacher="${esc(x.teacher)}" data-time="${i.time}"
+        aria-label="Записать на пробный: ${esc(x.teacher)}, ${i.time}, ${i.kind === 'free' ? 'свободный час' : 'в группе ' + seatsTxt(i.left)}">
+        <b>${i.time}</b><small>${i.kind === 'free' ? 'свободно' : `${i.n} чел. · ещё ${i.left}`}</small></button>`).join('')}</div>
+    </div></div>`).join('')}</div>`
+    : `<div class="list">${emptyState(nowS().slice(11, 16) >= '20:00' ? 'На сегодня занятия закончились' : 'Сегодня свободных мест больше нет')}</div>`;
+  return sec('sec-free', title, count, body);
+}
+
 function openBookTrial(opts = {}) {
   loadGrids(); // пока вводят телефон и имя, часы уже грузятся
   const isEdit = !!opts.edit;
@@ -1601,7 +1702,7 @@ function openBookTrial(opts = {}) {
   const st = {
     teacher: (tr && tr.teacher) || '',
     date: initDate,
-    time: isEdit && tr.time ? tr.time : '',
+    time: isEdit && tr.time ? tr.time : opts.time || '',
     format: (tr && tr.format) || 'Офлайн',
     grade: (tr && tr.grade) || '',
   };
@@ -1696,10 +1797,12 @@ function openBookTrial(opts = {}) {
         const hasGrade = (s) => !!g && [...String(s.who || '').matchAll(/(\d+) кл/g)].some((m) => m[1] === g);
         box.innerHTML = `<div class="slots">${r.slots.filter((s) => s.status !== 'off' || s.time >= '14:00' || (isEdit && s.time === st.time)).map((s) => `
           <button type="button" class="slot ${s.status} ${s.status === 'group' && hasGrade(s) ? 'match' : ''} ${st.time === s.time ? 'sel' : ''}" data-time="${s.time}" ${s.status === 'off' && !(isEdit && s.time === st.time) ? 'disabled' : ''}>
-            <b>${s.time}</b><small>${s.status === 'group' || s.status === 'busy' ? esc(s.type || label[s.status]) + (s.who ? ': ' + esc(s.who.replace(/^(\d+) чел\.:.*/, '$1 чел.')) : '') : label[s.status]}</small>
+            <b>${s.time}</b><small>${isGroupSlot(s) ? 'группа' + (s.who ? ': ' + esc(s.who.replace(/^(\d+) чел\.:.*/, '$1 чел.')) : '') : s.status === 'busy' ? esc(s.type || label.busy) + (s.who ? ': ' + esc(s.who.replace(/^(\d+) чел\.:.*/, '$1 чел.')) : '') : label[s.status]}</small>
+            ${isGroupSlot(s) ? `<small class="seats ${seatsOf(s).full ? 'full' : ''}">${seatsOf(s).full ? 'мест нет' : 'ещё ' + seatsTxt(seatsOf(s).left)}</small>` : ''}
             ${s.status === 'group' && hasGrade(s) ? `<small class="mt">★ есть ${esc(gr(g))}</small>` : ''}
             ${s.trials.length ? `<small class="tr">пробный: ${esc(s.trials.join(', '))}</small>` : ''}
           </button>`).join('')}</div>`;
+        st.slots = r.slots;
         $$('.slot', box).forEach((b) => { b.onclick = () => { $$('.slot.sel', box).forEach((x) => x.classList.remove('sel')); b.classList.add('sel'); st.time = b.dataset.time; upd(); }; });
       };
       p.addEventListener('change', (e) => {
@@ -1726,11 +1829,24 @@ function openBookTrial(opts = {}) {
           drawSlots(false);
         }
       });
-      $('#bookBtn', p).onclick = async () => {
+      const book = async (sure) => {
         const ph = phone.value.trim();
         const nm = $('#bt-name', p).value.trim();
         if (!ph && !nm) { toast('Укажите телефон или имя ребёнка', { err: true }); phone.focus(); return; }
         if (st.date < todayS() && !(isEdit && st.date === tr.date)) { toast('Эта дата уже прошла — выберите сегодня или позже', { err: true }); return; }
+        const same = isEdit && st.teacher === tr.teacher && st.date === tr.date && st.time === tr.time;
+        const sl = !sure && !same && (st.slots || []).find((s) => s.time === st.time);
+        if (sl && isGroupSlot(sl) && seatsOf(sl).full) {
+          const z = seatsOf(sl);
+          const who = [z.n ? `${z.n} ${plural(z.n, ['ученик', 'ученика', 'учеников'])}` : '', z.tr ? `${z.tr} ${plural(z.tr, ['пробный', 'пробных', 'пробных'])}` : ''].filter(Boolean).join(' и ');
+          confirmSheet({
+            title: 'Группа полная',
+            text: `${esc(st.teacher)}, ${esc(dayLabel(st.date))} в ${esc(st.time)}. ${who ? `В группе уже ${esc(who)}, а максимум ${GROUP_MAX}` : 'В расписании группа отмечена как полная'}. Вы уверены, что хотите записать сюда?`,
+            ok: 'Да, записать', okClass: 'primary',
+            onOk: () => book(true),
+          });
+          return;
+        }
         const b = $('#bookBtn', p);
         b.disabled = true; b.textContent = 'Записываю в таблицу…';
         bgSave(sh, isEdit ? 'Сохраняю пробный…' : 'Записываю на пробный…');
@@ -1770,7 +1886,8 @@ function openBookTrial(opts = {}) {
           }
         } catch { bgBack(sh); upd(); }
       };
-      drawSlots(isEdit);
+      $('#bookBtn', p).onclick = () => book(false);
+      drawSlots(isEdit || !!opts.time);
     },
   });
 }
@@ -1848,7 +1965,11 @@ function openEnroll(src) {
           if (r.duplicate) {
             bgBack(sh);
             b.disabled = false; b.textContent = 'Добавить в Базу';
-            if (confirm(`У преподавателя ${r.duplicate.teacher} уже есть «${r.duplicate.name}» (строка ${r.duplicate.row}). Это другой ученик? Добавить всё равно?`)) send(true);
+            confirmSheet({
+              title: 'Такой ученик уже есть',
+              text: `У преподавателя ${esc(r.duplicate.teacher)} уже есть «${esc(r.duplicate.name)}» (строка ${esc(r.duplicate.row)}). Это другой ученик? Добавить всё равно?`,
+              ok: 'Добавить всё равно', okClass: 'primary', onOk: () => send(true),
+            });
             return;
           }
           sh.close();
@@ -1866,7 +1987,12 @@ function openEnroll(src) {
 
 /* ---------- Оплатил ---------- */
 
-const money = (n) => (Number(n) || 0).toLocaleString('ru-RU').replace(/ /g, ' ');
+/** 6000 → «6 000», −1500 → «−1 500»: пробелы неразрывные (число не рвётся переносом), минус настоящий, а не дефис. */
+const money = (n) => (Number(n) || 0).toLocaleString('ru-RU').replace(/[\s\u202f]/g, '\u00a0').replace(/^-/, '\u2212');
+/** Сумма, пришедшая из таблицы строкой («6 000», «6000»), — в том же виде, что money(); не число — как есть. */
+const moneyTxt = (v) => { const s = String(v ?? '').trim(); return /^-?[\d\s\u00a0\u202f]+$/.test(s) && /\d/.test(s) ? money(Number(s.replace(/[^\d-]/g, ''))) : s; };
+/** «6 000 сом» одним куском: между числом и «сом» тоже неразрывный пробел. */
+const som = (n) => `${money(Math.round(Number(n) || 0))}\u00a0сом`;
 
 function openPayment(p) {
   const sh = openSheet((sh) => {
@@ -1878,8 +2004,8 @@ function openPayment(p) {
     return head + `
       <div class="list kv">
         <div class="k">Абонемент</div><div>${esc([i.format, i.days, i.time].filter(Boolean).join(' · ') || '—')}</div>
-        <div class="k">Цена</div><div>${money(i.price)} сом</div>
-        <div class="k">Оплачено</div><div>${money(i.paid)} сом${i.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(i.debt)}</span>` : ''}</div>
+        <div class="k">Цена</div><div>${som(i.price)}</div>
+        <div class="k">Оплачено</div><div>${som(i.paid)}${i.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(i.debt)}</span>` : ''}</div>
         <div class="k">Дата оплаты</div><div>${esc(i.payDate ? i.payDate.split('-').reverse().join('.') : '—')}</div>
         <div class="k">След. оплата</div><div>${esc(i.next || '—')}${i.payStatus ? ` · ${esc(i.payStatus)}` : ''}</div>
       </div>
@@ -1919,7 +2045,7 @@ function openPayment(p) {
           const r = await run('recordPayment', { teacher: p.teacher, name: p.name, phone: p.phone, status: p.status, nextDate: p.nextDate,
             row: i.row, mode, amount: amount.value, date: $('#p-date', pnl).value, key: p.key });
           sh.close();
-          toast(`Оплата ${money(amount.value)} сом записана в Базу`, {
+          toast(`Оплата ${som(amount.value)} записана в Базу`, {
             action: 'Отменить',
             onAction: () => run('undoPayment', { id: r.payment.id, key: p.key })
               .then(() => { toast('Оплата отменена'); setTimeout(() => load(true), 3000); }).catch(() => {}),
@@ -1937,13 +2063,13 @@ function openPayment(p) {
 /* ---------- Подтверждение и удаление ---------- */
 
 /** Окно «Точно удалить?». checkbox: { label, checked } — дополнительная галочка, её значение придёт в onOk. */
-function confirmSheet({ title, text, ok, onOk, checkbox }) {
+function confirmSheet({ title, text, ok, onOk, checkbox, okClass = 'danger-solid' }) {
   openSheet(() => sheetHead(esc(title)) + `
     <p class="confirm-text">${text}</p>
     ${checkbox ? `<label class="check-row"><input type="checkbox" id="cf-cb" ${checkbox.checked ? 'checked' : ''}><span>${checkbox.label}</span></label>` : ''}
     <div class="sheet-foot btn-row">
       <button class="btn lg" data-act="close">Отмена</button>
-      <button class="btn lg danger-solid" id="cf-ok">${esc(ok)}</button>
+      <button class="btn lg ${okClass}" id="cf-ok">${esc(ok)}</button>
     </div>`, {
     small: true,
     after: (sh) => {
@@ -1952,6 +2078,47 @@ function confirmSheet({ title, text, ok, onOk, checkbox }) {
         sh.close();
         onOk(v);
       };
+    },
+  });
+}
+
+/**
+ * Текст, который не получилось скопировать само (нет доступа к буферу): окно с текстом и кнопкой «Скопировать».
+ * Вместо системного prompt(): на iPhone в приложении с экрана «Домой» он выглядит чужим, а в части встроенных браузеров не открывается.
+ */
+function copySheet(title, text) {
+  openSheet(() => sheetHead(esc(title)) + `
+    <textarea class="input copy-area" id="cp-text" readonly rows="8" aria-label="${esc(title)}">${esc(text)}</textarea>
+    <p class="hint">Если кнопка не сработает — выделите текст и скопируйте вручную.</p>
+    <div class="sheet-foot"><button class="btn primary lg" id="cp-btn">Скопировать</button></div>`, {
+    small: true,
+    after: (sh) => {
+      const a = $('#cp-text', sh.panel);
+      $('#cp-btn', sh.panel).onclick = async () => {
+        a.focus(); a.setSelectionRange(0, a.value.length);
+        let ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch { try { ok = document.execCommand('copy'); } catch { ok = false; } }
+        if (ok) { sh.close(); toast('Скопировано'); } else toast('Не получилось — выделите текст и скопируйте вручную', { err: true });
+      };
+    },
+  });
+}
+/** Одно поле ввода в своём окне — вместо системного prompt(). onOk вернул false — окно остаётся открытым (например, ссылка не та). */
+function promptSheet({ title, label, placeholder = '', ok, onOk }) {
+  openSheet(() => sheetHead(esc(title)) + `
+    <div class="field"><label for="pr-in">${esc(label)}</label>
+      <input class="input" id="pr-in" placeholder="${esc(placeholder)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></div>
+    <div class="sheet-foot btn-row">
+      <button class="btn lg" data-act="close">Отмена</button>
+      <button class="btn lg primary" id="pr-ok">${esc(ok)}</button>
+    </div>`, {
+    small: true,
+    after: (sh) => {
+      const i = $('#pr-in', sh.panel);
+      setTimeout(() => i.focus(), 80);
+      const go = () => { const v = i.value.trim(); if (!v) { i.focus(); return; } if (onOk(v) !== false) sh.close(); };
+      $('#pr-ok', sh.panel).onclick = go;
+      i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
     },
   });
 }
@@ -1965,10 +2132,17 @@ function askDeleteTrial(tr) {
     title: 'Удалить пробный?', text, ok: 'Удалить пробный',
     onOk: () => {
       stack.slice().forEach((sh) => sh.close());
-      run('deleteTrial', { row: tr.row, phone: tr.phone, date: tr.date }, () => {
-        S.d.trials = S.d.trials.filter((x) => x.row !== tr.row);
-        if (typeof AR !== 'undefined' && AR.list) AR.list = AR.list.filter((x) => x.row !== tr.row);
-      }).then(() => toast('Пробный удалён')).catch(() => {});
+      const i = S.d.trials.findIndex((x) => x.row === tr.row);
+      const ai = typeof AR !== 'undefined' && AR.list ? AR.list.findIndex((x) => x.row === tr.row) : -1;
+      deleteLater({
+        msg: 'Пробный удалён',
+        apply: () => {
+          S.d.trials = S.d.trials.filter((x) => x.row !== tr.row);
+          if (typeof AR !== 'undefined' && AR.list) AR.list = AR.list.filter((x) => x.row !== tr.row);
+        },
+        undo: () => { putBack(S.d.trials, tr, i, 'row'); if (ai >= 0 && AR.list) putBack(AR.list, tr, ai, 'row'); },
+        commit: () => run('deleteTrial', { row: tr.row, phone: tr.phone, date: tr.date }),
+      });
     },
   });
 }
@@ -1978,7 +2152,7 @@ function askDeleteTrial(tr) {
 function openTask(taskId, trialRow) {
   const t = taskId ? S.d.tasks.find((x) => x.id === taskId) : null;
   const tr = trialRow ? trialByRow(Number(trialRow)) : (t ? trialOfRef(parseTrialRef(t.leadId)) : null);
-  const now = new Date();
+  const now = bkNow();
   const presets = [
     ['Через час', dtStr(new Date(now.getTime() + 3600000))],
     ['Сегодня 18:00', todayS() + 'T18:00'],
@@ -2013,8 +2187,13 @@ function openTask(taskId, trialRow) {
         title: 'Удалить задачу?', text: esc(t.title), ok: 'Удалить',
         onOk: () => {
           sh.close();
-          run('deleteTask', { id: t.id }, () => { S.d.tasks = S.d.tasks.filter((x) => x.id !== t.id); })
-            .then(() => toast('Задача удалена')).catch(() => {});
+          const i = S.d.tasks.findIndex((x) => x.id === t.id);
+          deleteLater({
+            msg: 'Задача удалена',
+            apply: () => { S.d.tasks = S.d.tasks.filter((x) => x.id !== t.id); },
+            undo: () => putBack(S.d.tasks, t, i, 'id'),
+            commit: () => run('deleteTask', { id: t.id }),
+          });
         },
       });
       $('#saveTask', p).onclick = async () => {
@@ -2072,6 +2251,7 @@ const ACT = {
     } else go(dir);
   },
   speed() { openSpeed(); },
+  gsearch() { openSearch(); },
   refresh() {
     load();
     if (S.view === 'students') smLoad(true);
@@ -2088,6 +2268,7 @@ const ACT = {
   reload() { location.reload(); },
   close(el) { const sh = sheetOf(el); if (sh) sh.close(); },
   newTrial() { openBookTrial(); },
+  bookAt(el) { openBookTrial({ prefill: { teacher: el.dataset.teacher, name: '', phone: '' }, time: el.dataset.time }); },
   editTrial(el) { const tr = trialByRow(Number(el.dataset.row)); if (tr) openBookTrial({ edit: tr }); },
   rescheduleTrial(el) { const tr = trialByRow(Number(el.dataset.row)); if (tr) openBookTrial({ reschedule: tr }); },
   rebookTrial(el) { const tr = trialByRow(Number(el.dataset.row)); if (tr) openBookTrial({ prefill: tr }); },
@@ -2161,7 +2342,7 @@ const ACT = {
       await navigator.clipboard.writeText(text);
       toast(`Приглашение для ${t.name} скопировано — отправьте его в WhatsApp или Telegram`);
     } catch {
-      window.prompt('Скопируйте приглашение:', text);
+      copySheet('Приглашение для ' + t.name, text);
     }
   },
   trialRes(el) {
@@ -2252,26 +2433,36 @@ const ACT = {
     }));
   },
   profAddLink() {
-    const v = window.prompt('Вставьте личную ссылку (менеджера или кабинета преподавателя):', '');
-    if (v == null) return;
-    const a = parseAccess(v);
-    if (!a) return toast('Это не похоже на ссылку доступа', { err: true });
-    if (profiles().some((p) => p.key === a.key)) return toast('Этот профиль уже добавлен');
-    addProfile(a);
-    render();
-    toast('Профиль добавлен — имя появится после первого входа в него');
+    promptSheet({
+      title: 'Добавить профиль', label: 'Личная ссылка менеджера или кабинета преподавателя', placeholder: 'https://…', ok: 'Добавить',
+      onOk: (v) => {
+        const a = parseAccess(v);
+        if (!a) { toast('Это не похоже на ссылку доступа', { err: true }); return false; }
+        if (profiles().some((p) => p.key === a.key)) { toast('Этот профиль уже добавлен'); return true; }
+        addProfile(a);
+        render();
+        toast('Профиль добавлен — имя появится после первого входа в него');
+        return true;
+      },
+    });
   },
   demo() { lsSet('espada-demo', '1'); location.hash = ''; location.reload(); },
   demoReset() { Demo.reset(); load(); toast('Демо-данные сброшены'); },
   logout() {
     const rest = CFG.demo ? [] : profiles().filter((p) => p.key !== CFG.key);
-    if (!confirm(CFG.demo ? 'Выйти из демо-режима?'
-      : rest.length ? `Выйти из профиля «${profName(profiles().find((p) => p.key === CFG.key) || {})}»? Он пропадёт с этого устройства, откроется «${profName(rest[0])}».`
-        : 'Выйти? Понадобится снова открыть персональную ссылку.')) return;
-    lsSet(cacheKey(), null); lsSet(drCacheKey(), null); lsSet('espada-demo', null);
-    if (!CFG.demo) dropProfile(CFG.key);
-    lsSet('espada-auth', rest.length ? JSON.stringify({ api: rest[0].api, key: rest[0].key }) : null);
-    location.hash = ''; location.reload();
+    confirmSheet({
+      title: CFG.demo ? 'Выйти из демо-режима?' : rest.length ? 'Выйти из профиля?' : 'Выйти?',
+      text: CFG.demo ? ''
+        : rest.length ? `Профиль «${esc(profName(profiles().find((p) => p.key === CFG.key) || {}))}» пропадёт с этого устройства, откроется «${esc(profName(rest[0]))}».`
+          : 'Понадобится снова открыть персональную ссылку.',
+      ok: 'Выйти',
+      onOk: () => {
+        lsSet(cacheKey(), null); lsSet(drCacheKey(), null); lsSet('espada-demo', null);
+        if (!CFG.demo) dropProfile(CFG.key);
+        lsSet('espada-auth', rest.length ? JSON.stringify({ api: rest[0].api, key: rest[0].key }) : null);
+        location.hash = ''; location.reload();
+      },
+    });
   },
 };
 
@@ -2295,19 +2486,86 @@ document.addEventListener('change', (e) => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySkin(lsGet('espada-skin')));
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && stack.length) return stack[stack.length - 1].close();
+  // Ctrl K / ⌘ K — поиск везде, даже из поля ввода
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'л') && S.d && !isTeacher()) {
+    e.preventDefault(); if (!stack.some((s) => s.data && s.data.upd)) openSearch(); return;
+  }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
   if (typing || e.metaKey || e.ctrlKey || e.altKey || !S.d || stack.length || isTeacher()) return;
   const k = e.key.toLowerCase();
   if (k === 'n' || k === 'т') { e.preventDefault(); openBookTrial(); }
   if (k === 'e' || k === 'у') { e.preventDefault(); openEnroll({ teacher: SM.teacher }); }
   if (k === 'p' || k === 'з') { e.preventDefault(); payPick(); }
-  if (e.key === '/') {
-    e.preventDefault();
-    if (S.view === 'trials') { const aq = $('#aq'); if (aq) aq.focus(); return; }
-    if (S.view !== 'students') { S.view = 'students'; lsSet('espada-view', 'students'); render(); }
-    const sq = $('#sq'); if (sq) sq.focus();
-  }
+  if (e.key === '/') { e.preventDefault(); openSearch(); }
 });
+
+/* ---------- Поиск везде: ученики, пробные, задачи — по имени и телефону ---------- */
+const lcq = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е');
+/**
+ * Совпадение: все слова запроса есть в имени; цифры (от 3) — в телефоне, хоть «0555…», хоть «+996 555…».
+ * extra (преподаватель) учитывается, только если слов больше одного: «Артур Алима» — Алима у Артура.
+ */
+function gsMatch(q, text, phone, extra) {
+  const digits = q.replace(/\D/g, '');
+  const words = lcq(q).replace(/[+\d()\-]/g, ' ').split(/\s+/).filter(Boolean);
+  if (digits.length >= 3) {
+    const d = normPhone(phone);
+    if (!d || !(d.includes(digits) || ('0' + d.slice(3)).includes(digits))) return false;
+  } else if (digits) return false;
+  const t = lcq(text), all = lcq(text + ' ' + (extra || ''));
+  return words.length > 1 ? words.some((w) => t.includes(w)) && words.every((w) => all.includes(w)) : words.every((w) => t.includes(w));
+}
+/** Подсветка найденного в имени. */
+function gsMark(text, q) {
+  const words = lcq(q).replace(/[+\d()\-]/g, ' ').split(/\s+/).filter((w) => w.length > 1);
+  let out = esc(text);
+  words.forEach((w) => {
+    const i = lcq(text).indexOf(w);
+    if (i >= 0) out = esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + w.length)) + '</mark>' + esc(text.slice(i + w.length));
+  });
+  return words.length === 1 ? out : esc(text);
+}
+function gsResults(q) {
+  q = q.trim();
+  if (q.length < 2) {
+    const n = [SM.list ? `${SM.list.length} ${plural(SM.list.length, ['ученик', 'ученика', 'учеников'])}` : '', (AR.list || S.d.trials).length + ' пробных', S.d.tasks.length + ' задач'].filter(Boolean).join(', ');
+    return `<p class="hint gs-hint">Имя или телефон — ищу среди всех: ${esc(n)}.${SM.loading || AR.loading ? ' Догружаю списки…' : ''}</p>`;
+  }
+  const LIM = 6;
+  const sec = (title, items, row, more) => (items.length ? `<section class="section"><div class="section-h"><h2>${title}</h2><span class="count">${items.length}</span></div>
+    <div class="list">${items.slice(0, LIM).map(row).join('')}</div>${items.length > LIM ? `<p class="hint">Ещё ${items.length - LIM}. ${more}</p>` : ''}</section>` : '');
+  const st = (SM.list || []).filter((s) => gsMatch(q, s.name, s.phone, s.teacher))
+    .sort((a, b) => (a.status === 'Выбыл') - (b.status === 'Выбыл') || a.name.localeCompare(b.name, 'ru'));
+  const tr = (AR.list || S.d.trials).filter((x) => gsMatch(q, x.name || '', x.phone, x.teacher)).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const tk = S.d.tasks.filter((t) => !t.done && gsMatch(q, `${t.title} ${t.leadName || ''}`, (trialOfRef(parseTrialRef(t.leadId)) || {}).phone));
+  const html = sec('Ученики', st, (s) => stRow(s, { teacher: true, phone: true, acts: true }).replace(`>${esc(s.name)} `, `>${gsMark(s.name, q)} `), 'Уточните имя или наберите больше цифр телефона.')
+    + sec('Пробные', tr, arRow, 'Уточните запрос.')
+    + sec('Задачи', tk, (t) => `<div class="row tap" data-act="task" data-id="${esc(t.id)}"><div class="main"><div class="title">${esc(t.title)}</div>
+      <div class="meta">${esc([t.leadName, t.due ? dayLabel(t.due.slice(0, 10)) + (t.due.length > 10 ? ', ' + t.due.slice(11, 16) : '') : '', t.owner].filter(Boolean).join(' · '))}</div></div></div>`, '');
+  const wait = !SM.list || !AR.list ? `<p class="hint">${SM.loading || AR.loading ? 'Догружаю всех учеников и все пробные — результаты дополнятся.' : ''}</p>` : '';
+  return html ? html + wait : `<div class="list">${emptyState(`Ничего не нашлось по «${q}»`, 'search')}</div>${wait}`;
+}
+function openSearch() {
+  if (isTeacher()) return;
+  if (!SM.list) smRestore();
+  // полные списки — в фоне; загрузку начинаем до первого рисунка, чтобы подпись «Догружаю…» была видна сразу
+  const loads = Promise.all([smLoad(false, true), arLoad(false, true)]);
+  const sh = openSheet(() => sheetHead('Поиск') + `
+    <label class="search gs-box">${ic('search')}<input id="gsq" type="search" placeholder="Имя или телефон" autocomplete="off" enterkeyhint="search" aria-label="Имя или телефон"></label>
+    <div id="gsRes" aria-live="polite">${gsResults('')}</div>`, {
+    after: (s) => {
+      const i = $('#gsq', s.panel);
+      let t = 0;
+      const upd = () => { const box = $('#gsRes', s.panel); if (box) { box.innerHTML = gsResults(i.value); labelCells(box); } };
+      i.oninput = () => { clearTimeout(t); t = setTimeout(upd, 90); };
+      i.onkeydown = (e) => { if (e.key === 'Enter') { const first = $('#gsRes [data-act]', s.panel); if (first) first.click(); } };
+      s.data.upd = upd;
+      setTimeout(() => i.focus(), 60);
+    },
+  });
+  // как придут, результаты дополнятся, поле ввода не трогаем
+  loads.then(() => { if (stack.includes(sh) && sh.data.upd) sh.data.upd(); });
+}
 
 /** Клавиша P: оплата без поиска ученика — список тех, у кого подошла оплата или есть долг (как в «Сегодня»). */
 function payPick() {
@@ -2316,6 +2574,30 @@ function payPick() {
   pick('Оплата', list.map((p) => ({ label: p.name, note: [p.teacher, p.status === 'Долг' ? 'долг' : p.nextDate ? 'оплата ' + ruDate(p.nextDate) : ''].filter(Boolean).join(' · '),
     onPick: () => openPayment(p) })));
 }
+
+/**
+ * Телефон в любой форме: после ввода приводится к виду «0555 123 456». Если на номер Кыргызстана (+996 и 9 цифр)
+ * не похоже — мягкая подсказка под полем, без запрета: бывают иностранные номера. Сервер всё равно хранит номер в одном виде.
+ */
+const phoneOk = (v) => { const d = normPhone(v); return d.length === 12 && d.startsWith('996'); };
+function phoneHint(i, show) {
+  let h = i.parentElement.querySelector(':scope > .ph-hint');
+  const raw = i.value.replace(/\D/g, '');
+  const short = raw.startsWith('996') ? raw.length < 12 : raw.startsWith('0') ? raw.length < 10 : raw.length < 9;
+  const msg = !show || !i.value.trim() || phoneOk(i.value) ? ''
+    : short ? 'Не хватает цифр: номер — 0 и ещё 9 цифр (0555 123 456) или +996 и 9 цифр'
+      : 'Не похоже на номер Кыргызстана — проверьте цифры';
+  if (!msg) { if (h) h.remove(); return; }
+  if (!h) { h = document.createElement('div'); h.className = 'ph-hint'; h.setAttribute('role', 'status'); i.after(h); }
+  h.textContent = msg;
+}
+document.addEventListener('focusout', (e) => {
+  const i = e.target;
+  if (!i.matches || !i.matches('input[type="tel"]')) return;
+  if (phoneOk(i.value) && prettyPhone(i.value) !== i.value) { i.value = prettyPhone(i.value); i.dispatchEvent(new Event('input', { bubbles: true })); }
+  phoneHint(i, true);
+});
+document.addEventListener('input', (e) => { const i = e.target; if (i.matches && i.matches('input[type="tel"]') && phoneOk(i.value)) phoneHint(i, false); });
 
 /* ============================== Уведомления ============================== */
 
@@ -2337,7 +2619,7 @@ function toast(msg, o = {}) {
   if (o.action) $('button', el).onclick = (e) => { e.stopPropagation(); hide(); o.onAction(); };
   if (!o.pending) el.addEventListener('click', hide);
   box.appendChild(el);
-  if (!o.pending) setTimeout(hide, o.action ? 7000 : o.err ? 5000 : 2600);
+  if (!o.pending) setTimeout(hide, o.ms || (o.action ? 7000 : o.err ? 5000 : 2600));
   return { hide };
 }
 

@@ -17,7 +17,7 @@ const isTeacher = () => !!(S.d && S.d.role === 'teacher');
 
 /* ============================== Выборки ============================== */
 
-const tNowHM = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const tNowHM = () => { const d = bkNow(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 /** Занятие уже началось (можно ставить итог пробного). */
 const tStarted = (date, time) => date < todayS() || (date === todayS() && (time || '00:00') <= tNowHM());
 const tWeekStart = (s) => addDays(s, -((parseD(s).getDay() + 6) % 7));
@@ -315,24 +315,24 @@ function tViewZp() {
     const rates = (z.rates || []).filter(([k]) => (perLesson ? ['Группа', 'Пара', 'Инд'].includes(k) : k === '% от оплат') || /пробн/i.test(k));
     body += '<div class="t-cols t-flip"><div>' + tSec('Как считается', null, `<div class="list kv">
       <div class="k">Схема</div><div>${esc(z.scheme || '—')}</div>
-      ${rates.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}${/%/.test(v) ? '' : ' сом'}</div>`).join('')}
-      <div class="k">Начислено за пробные</div><div>${money(z.trials)} сом</div>
+      ${rates.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}${/%/.test(v) ? '' : '\u00a0сом'}</div>`).join('')}
+      <div class="k">Начислено за пробные</div><div>${som(z.trials)}</div>
     </div>`);
     body += tSec('Корректировка', null, `<div class="list"><button class="row t-hour" data-act="tCorr">
-      <div class="main"><div class="title">${z.correction ? `${z.correction > 0 ? '+' : '−'}${money(Math.abs(z.correction))} сом` : '<span class="noname">нет</span>'}</div>
+      <div class="main"><div class="title">${z.correction ? `${z.correction > 0 ? '+' : '−'}${som(Math.abs(z.correction))}` : '<span class="noname">нет</span>'}</div>
         <div class="meta t-corr-note">${z.comment ? esc(z.comment) : 'Замены, уроки заранее, оплата с опозданием — впишите сюда'}</div></div>
       ${ic('chev', 2.4)}</button></div>`) + '<!--pays--></div><div>';
     const per = (S.d.students || []).filter((s) => s.zp > 0 || s.zpLessons > 0).sort((a, b) => b.zp - a.zp);
     body += tSec('По ученикам', per.length || null, `<div class="list">${per.length ? per.map((s) => `<div class="row">
       <div class="main"><div class="title">${esc(s.name)} ${s.grade ? `<span class="pill">${esc(gr(s.grade))}</span>` : ''}</div>
         <div class="meta">${perLesson ? `${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])} · ${esc(s.format)}` : 'оплата на этой неделе'}</div></div>
-      <div class="zp-sum">${money(s.zp)} сом</div></div>`).join('') : emptyState(perLesson ? 'На этой неделе уроков ещё не было' : 'На этой неделе оплат ещё не было', 'wallet')}</div>`);
+      <div class="zp-sum">${som(s.zp)}</div></div>`).join('') : emptyState(perLesson ? 'На этой неделе уроков ещё не было' : 'На этой неделе оплат ещё не было', 'wallet')}</div>`);
   }
   const j = z.journal || [];
   const pays = tSec('Выплаты', j.length || null, `<div class="list">${j.length ? j.map((x) => `<div class="row">
     <div class="main"><div class="title">${x.date ? esc(tLong(x.date)) : '—'}</div>
       <div class="meta">${[x.week ? 'за неделю с ' + tLong(x.week) : '', x.comment].filter(Boolean).map(esc).join(' · ')}</div></div>
-    <div class="zp-sum">${money(x.sum)} сом</div></div>`).join('') : emptyState('Выплат пока не записано', 'wallet')}</div>`);
+    <div class="zp-sum">${som(x.sum)}</div></div>`).join('') : emptyState('Выплат пока не записано', 'wallet')}</div>`);
   // на компьютере выплаты стоят справа под корректировкой, на телефоне — в конце, как раньше
   if (z.missing) body += pays;
   else body = body.replace('<!--pays-->', () => `<div class="desk-only">${pays}</div>`) + `<div class="mob-only">${pays}</div></div></div>`;
@@ -452,7 +452,11 @@ function tOpenForm(s, pre) {
           if (r.duplicate) {
             bgBack(sh);
             b.disabled = false; b.textContent = s ? 'Сохранить' : 'Добавить в Базу';
-            if (confirm(`У вас уже есть «${student.name}». Это другой ученик? Добавить всё равно?`)) send(true);
+            confirmSheet({
+              title: 'Такой ученик уже есть',
+              text: `У вас уже есть «${esc(student.name)}». Это другой ученик? Добавить всё равно?`,
+              ok: 'Добавить всё равно', okClass: 'primary', onOk: () => send(true),
+            });
             return;
           }
           sh.close();
@@ -469,8 +473,8 @@ function tOpenPay(s) {
   const mode0 = s.debt > 0 ? 'add' : 'renew';
   openSheet(() => sheetHead('Оплата') + `<p class="hint" style="margin-top:0">${esc(s.name)} · ${esc([s.format, s.days, s.time].filter(Boolean).join(' · '))}</p>
     <div class="list kv">
-      <div class="k">Цена</div><div>${money(s.price)} сом</div>
-      <div class="k">Оплачено</div><div>${money(s.paid)} сом${s.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(s.debt)}</span>` : ''}</div>
+      <div class="k">Цена</div><div>${som(s.price)}</div>
+      <div class="k">Оплачено</div><div>${som(s.paid)}${s.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(s.debt)}</span>` : ''}</div>
       <div class="k">Следующая оплата</div><div>${esc(s.next ? s.next.split('-').reverse().join('.') : s.nextText || '—')}</div>
     </div>
     <div class="field"><span class="lbl">Что оплатили</span><div class="seg">${radios('mode', [['renew', 'Новый абонемент'], ['add', 'Доплата']], mode0)}</div></div>
@@ -487,8 +491,8 @@ function tOpenPay(s) {
         const a = Number(amount.value) || 0;
         $('#tp-dateBox', p).classList.toggle('hidden', m === 'add' && !!s.payDate);
         $('#tp-hint', p).textContent = m === 'renew'
-          ? `Дата оплаты станет ${$('#tp-date', p).value.split('-').reverse().join('.')}, оплачено — ${money(a)} сом, старые заморозки слетят. Следующая оплата пересчитается сама.`
-          : `Оплачено: ${money(s.paid)} → ${money(s.paid + a)} сом.`;
+          ? `Дата оплаты станет ${$('#tp-date', p).value.split('-').reverse().join('.')}, оплачено — ${som(a)}, старые заморозки слетят. Следующая оплата пересчитается сама.`
+          : `Оплачено: ${money(s.paid)} → ${som(s.paid + a)}.`;
       };
       p.addEventListener('change', (e) => { if (e.target.name === 'mode') amount.value = e.target.value === 'add' ? s.debt : s.price || ''; hint(); });
       amount.addEventListener('input', hint);
@@ -502,7 +506,7 @@ function tOpenPay(s) {
         try {
           const r = await ctx.run('tPay', { name: s.name, row: s.row, mode, amount: amount.value, date: $('#tp-date', p).value });
           sh.close();
-          toast(`Оплата ${money(amount.value)} сом записана`, {
+          toast(`Оплата ${som(amount.value)} записана`, {
             action: 'Отменить',
             onAction: () => ctx.run('tUndoPay', { id: r.payment.id }).then(() => toast('Оплата отменена')).catch(() => {}),
           });
@@ -516,7 +520,7 @@ function tOpenPay(s) {
 function tOpenCorr() {
   const z = S.d.zp || {};
   const was = z.correction || 0;
-  openSheet(() => sheetHead('Корректировка') + `<p class="hint" style="margin-top:0">Прибавится к сумме «К выплате» или вычтется из неё. Сейчас к выплате ${money(z.total)} сом.</p>
+  openSheet(() => sheetHead('Корректировка') + `<p class="hint" style="margin-top:0">Прибавится к сумме «К выплате» или вычтется из неё. Сейчас к выплате ${som(z.total)}.</p>
     <div class="field"><span class="lbl">Что сделать</span><div class="seg">${radios('sign', [['plus', 'Прибавить'], ['minus', 'Вычесть']], was < 0 ? 'minus' : 'plus')}</div></div>
     <div class="field"><label for="tc-amount">Сумма, сом</label><input class="input" id="tc-amount" type="number" inputmode="numeric" min="0" placeholder="0" value="${was ? Math.abs(was) : ''}"></div>
     <div class="field"><label for="tc-note">За что</label><textarea class="input" id="tc-note" rows="3" placeholder="Например: замена в среду, 2 урока">${esc(z.comment || '')}</textarea></div>
@@ -529,7 +533,7 @@ function tOpenCorr() {
       const val = () => Math.round(Math.abs(Number(amount.value) || 0)) * ($('input[name=sign]:checked', p).value === 'minus' ? -1 : 1);
       const hint = () => {
         const v = val();
-        $('#tc-hint', p).textContent = `К выплате: ${money(z.total || 0)} → ${money((z.total || 0) - was + v)} сом.${v ? '' : ' Пустая сумма — корректировки не будет.'}`;
+        $('#tc-hint', p).textContent = `К выплате: ${money(z.total || 0)} → ${som((z.total || 0) - was + v)}.${v ? '' : ' Пустая сумма — корректировки не будет.'}`;
       };
       p.addEventListener('change', hint);
       amount.addEventListener('input', hint);

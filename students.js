@@ -233,8 +233,8 @@ function stSheet(teacher, name, row) {
     <section class="section"><div class="section-h"><h2>Статус</h2></div>
       <div class="seg t-status">${(ctx.meta.statuses || ST_STATUSES).map((v) => `<button type="button" class="chip-btn ${s.status === v ? 'on' : ''}" data-act="tStatus" ${key} data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></section>
     <section class="section"><div class="section-h"><h2>Оплата</h2>${tPayPill(s)}</div><div class="list kv">
-      <div class="k">Цена абонемента</div><div>${s.price ? money(s.price) + ' сом' : '—'}</div>
-      <div class="k">Оплачено</div><div>${money(s.paid)} сом${s.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(s.debt)}</span>` : ''}</div>
+      <div class="k">Цена абонемента</div><div>${s.price ? som(s.price) + '' : '—'}</div>
+      <div class="k">Оплачено</div><div>${som(s.paid)}${s.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(s.debt)}</span>` : ''}</div>
       <div class="k">Дата оплаты</div><div>${esc(ddmm(s.payDate))}</div>
       <div class="k">Следующая оплата</div><div>${esc(s.next ? ddmm(s.next) : s.nextText || '—')}</div>
       <div class="k">Занятий в абонементе</div><div>${esc(s.lessons || '12')}</div>
@@ -249,7 +249,7 @@ function stSheet(teacher, name, row) {
       ${ctx.mgr ? `<div class="k">Преподаватель</div><div>${esc(ctx.teacher)}</div>` : ''}
       <div class="k">Дни и время</div><div>${esc([s.days, s.time].filter(Boolean).join(' в ') || '—')}</div>
       <div class="k">Формат</div><div>${esc([s.format, (s.onl || '').toLowerCase()].filter(Boolean).join(', ') || '—')}</div>
-      ${!ctx.mgr ? `<div class="k">ЗП за неделю</div><div>${s.zp ? `${money(s.zp)} сом${s.zpLessons ? ` · ${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])}` : ''}` : '—'}</div>` : ''}
+      ${!ctx.mgr ? `<div class="k">ЗП за неделю</div><div>${s.zp ? `${som(s.zp)}${s.zpLessons ? ` · ${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])}` : ''}` : '—'}</div>` : ''}
       ${s.comment ? `<div class="k">Комментарий</div><div style="white-space:pre-wrap">${esc(s.comment)}</div>` : ''}
     </div></section>
     ${tSec('Контакты', null, contacts)}
@@ -264,15 +264,15 @@ function stHistory(c, s) {
   if (!c.data) return `<div class="list">${emptyState(c.err, 'alert')}</div>`;
   const d = c.data, ev = [];
   d.payments.forEach((p) => ev.push({ at: p.at, ic: 'wallet', cls: p.undone ? 'undone' : '',
-    title: `${p.type} · ${money(p.sum)} сом${p.undone ? ' (отменена)' : ''}`, meta: p.who }));
+    title: `${p.type} · ${som(p.sum)}${p.undone ? ' (отменена)' : ''}`, meta: p.who }));
   d.freezes.forEach((f) => ev.push({ at: f.d, ic: 'snow', title: `Заморозка${f.k > 1 ? ' ×' + f.k : ''}`, meta: f.who ? 'отметил(а) ' + f.who : '' }));
   d.trials.forEach((t) => ev.push({ at: t.date + 'T' + (t.time || '00:00'), ic: 'trial', title: `Пробный${t.result ? ' — ' + t.result.toLowerCase() : ''}`, meta: t.teacher }));
   if (s.payDate && !d.payments.some((p) => !p.undone && p.at.slice(0, 10) === s.payDate)) {
-    ev.push({ at: s.payDate + 'T00:00', ic: 'wallet', title: `Оплата абонемента${s.paid ? ' · ' + money(s.paid) + ' сом' : ''}`, meta: 'дата оплаты в «Базе»' });
+    ev.push({ at: s.payDate + 'T00:00', ic: 'wallet', title: `Оплата абонемента${s.paid ? ' · ' + som(s.paid) + '' : ''}`, meta: 'дата оплаты в «Базе»' });
   }
   if (!ev.length) return `<div class="list">${emptyState('Пока ничего не записано', 'clock')}</div>`;
   ev.sort((a, b) => (a.at < b.at ? 1 : -1));
-  const yr = String(new Date().getFullYear());
+  const yr = String(bkNow().getFullYear());
   const when = (at) => {
     const day = at.slice(0, 10), t = at.slice(11, 16);
     const dl = dayLabel(day);
@@ -297,6 +297,7 @@ function stRow(s, o = {}) {
       <div class="meta">${[o.teacher ? s.teacher : '', s.format, (s.onl || '').toLowerCase(), [s.days, s.time].filter(Boolean).join(' '), o.phone && s.phone ? prettyPhone(s.phone) : '']
         .filter(Boolean).map(esc).join(' · ')}</div>
       ${pill || rest ? `<div class="meta t-pay">${pill}${pill && rest ? ' ' : ''}${rest}</div>` : ''}
+      ${o.acts && s.status !== 'Выбыл' ? `<div class="actions"><button class="btn primary" data-act="tPay" data-teacher="${esc(s.teacher)}" data-name="${esc(s.name)}" data-row="${s.row}">${ic('wallet', 2)}Оплата</button>${waBtn(s.phone)}${telBtn(s.phone)}</div>` : ''}
     </div>
   </div>`;
 }
@@ -468,7 +469,7 @@ function arListInner() {
 
 const AR_DONE = ['Записался', 'Думает', 'Отказ']; // ребёнок пришёл на пробный
 const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : null);
-const pctS = (v) => (v == null ? '—' : v + '%');
+const pctS = (v) => (v == null ? '—' : String(v).replace(/^-/, '\u2212') + '%');
 
 /** Подробные итоги по списку пробных (строки листа «Пробные»). */
 function arStats(list) {
@@ -581,7 +582,7 @@ function arReport() {
   const teachers = arGroup(arInPeriod(), (x) => x.teacher || '—').sort((a, b) => b[1].length - a[1].length);
   const months = [];
   for (let i = 0; i < 12; i++) {
-    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+    const d = bkNow(); d.setDate(1); d.setMonth(d.getMonth() - i);
     const ym = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
     const l = (AR.list || []).filter((x) => x.date.slice(0, 7) === ym && (!AR.teacher || x.teacher === AR.teacher));
     if (l.length || i === 0) months.push([ym, l]);
@@ -669,7 +670,7 @@ function viewTrials() {
   const byT = teachers.map((tc) => [tc, arCount(list.filter((x) => x.teacher === tc))]).filter(([, v]) => v.n);
   const months = [];
   for (let i = 0; i < 6; i++) {
-    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+    const d = bkNow(); d.setDate(1); d.setMonth(d.getMonth() - i);
     const ym = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
     const v = arCount((AR.list || []).filter((x) => x.date.slice(0, 7) === ym && (!AR.teacher || x.teacher === AR.teacher)));
     if (v.n || i === 0) months.push([ym, v]);
@@ -792,7 +793,7 @@ const ST_ACT = {
     const open = (text) => window.open(waUrl(s.phone, text), '_blank');
     const items = [{ label: 'Просто открыть чат', onPick: () => open('') }];
     if (s.next) items.push({ label: 'Напомнить о продлении', note: 'оплата ' + tLong(s.next), onPick: () => open(tpl('продление', { 'имя': s.name, 'дата': tLong(s.next) })) });
-    if (s.debt > 0) items.push({ label: 'Напомнить о долге', note: money(s.debt) + ' сом', onPick: () => open(tpl('долг', { 'имя': s.name, 'долг': money(s.debt) })) });
+    if (s.debt > 0) items.push({ label: 'Напомнить о долге', note: som(s.debt) + '', onPick: () => open(tpl('долг', { 'имя': s.name, 'долг': money(s.debt) })) });
     pick('WhatsApp', items);
   },
   waTo(el) { const u = waUrl(el.dataset.phone); if (u) window.open(u, '_blank'); else toast('Нет телефона', { err: true }); },
@@ -818,7 +819,7 @@ const ST_ACT = {
       toast('Отчёт скопирован — вставьте его в WhatsApp или Telegram');
     } catch {
       if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-      window.prompt('Скопируйте отчёт:', text);
+      copySheet('Отчёт по пробным', text);
     }
   },
   arCsv() {

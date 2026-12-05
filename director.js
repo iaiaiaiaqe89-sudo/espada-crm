@@ -74,7 +74,6 @@ async function drRun(action, payload) {
 const curYM = () => todayS().slice(0, 7);
 const shiftYM = (ym, n) => { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; };
 const ymShort = (ym) => { const [y, m] = ym.split('-').map(Number); return `${MON[m - 1]} ${String(y).slice(2)}`; };
-const som = (n) => `${money(Math.round(n)).replace(/ /g, '\u00a0')}\u00a0сом`; // сумма не разрывается переносом
 /** 378 000 → «378 тыс», 1 250 000 → «1,25 млн» — для плиток. */
 const kSom = (n) => {
   const a = Math.abs(n), s = n < 0 ? '−' : '';
@@ -384,7 +383,7 @@ function drFinance() {
     ${kv('− Расходы', som(m.expSum))}
     ${kv('− ЗП преп.', som(m.zpSum) + (m.zpSum ? ` <small class="muted">${m.zpPaid ? 'выплачено ' + money(m.zpPaid) : 'ещё не выплачено'}</small>` : ''))}
     ${m.adm.length ? kv('− ЗП админ.', som(m.admSum) + ` <small class="muted">${admPaidSum ? 'выплачено ' + money(admPaidSum) : 'ещё не выплачено'}</small>`) : ''}
-    ${kv('= Прибыль', `<b>${som(m.profit)}</b>${margin != null ? ` <small class="muted">${margin}% от поступлений</small>` : ''}`, m.profit < 0 ? 'neg' : '')}
+    ${kv('= Прибыль', `<b>${som(m.profit)}</b>${margin != null ? ` <small class="muted">${String(margin).replace(/^-/, '\u2212')}% от поступлений</small>` : ''}`, m.profit < 0 ? 'neg' : '')}
   </div>`);
   const byCat = { ...m.byCat };
   if (m.admSum) byCat[DR_ADM_CAT] = (byCat[DR_ADM_CAT] || 0) + m.admSum;
@@ -579,12 +578,21 @@ function openExpense(x) {
         try {
           await drRun('dirExpense', { id: x ? x.id : '', sum, cat, date: $('#e-date', p).value, comment: $('#e-com', p).value });
           sh.close();
-          toast(x ? 'Расход изменён' : `Расход ${money(sum)} сом записан`);
+          toast(x ? 'Расход изменён' : `Расход ${som(sum)} записан`);
         } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить'; }
       };
       const del = $('#e-del', p);
-      if (del) del.onclick = () => confirmSheet({ title: 'Удалить расход?', text: `${esc(x.c)} · ${money(x.s)} сом · ${esc(ddmm(x.d))}`, ok: 'Удалить',
-        onOk: () => drRun('dirExpense', { id: x.id, del: true }).then(() => { sh.close(); toast('Расход удалён'); }).catch(() => {}) });
+      if (del) del.onclick = () => confirmSheet({ title: 'Удалить расход?', text: `${esc(x.c)} · ${som(x.s)} · ${esc(ddmm(x.d))}`, ok: 'Удалить',
+        onOk: () => {
+          sh.close();
+          const i = DR.data.expenses.findIndex((e) => e.id === x.id);
+          deleteLater({
+            msg: 'Расход удалён',
+            apply: () => { if (DR.data) DR.data.expenses = DR.data.expenses.filter((e) => e.id !== x.id); },
+            undo: () => DR.data && putBack(DR.data.expenses, x, i, 'id'),
+            commit: () => drRun('dirExpense', { id: x.id, del: true }),
+          });
+        } });
     },
   });
 }
@@ -624,8 +632,17 @@ function openRecurring(x) {
         } catch { bgBack(sh); b.disabled = false; b.textContent = 'Сохранить'; }
       };
       const del = $('#r-del', p);
-      if (del) del.onclick = () => confirmSheet({ title: 'Удалить постоянный расход?', text: `${esc(x.c)} · ${money(x.s)} сом в месяц. Уже записанные расходы останутся.`, ok: 'Удалить',
-        onOk: () => drRun('dirRecurring', { id: x.id, del: true }).then(() => { sh.close(); toast('Постоянный расход удалён'); }).catch(() => {}) });
+      if (del) del.onclick = () => confirmSheet({ title: 'Удалить постоянный расход?', text: `${esc(x.c)} · ${som(x.s)} в месяц. Уже записанные расходы останутся.`, ok: 'Удалить',
+        onOk: () => {
+          sh.close();
+          const i = DR.data.recurring.findIndex((e) => e.id === x.id);
+          deleteLater({
+            msg: 'Постоянный расход удалён',
+            apply: () => { if (DR.data) DR.data.recurring = DR.data.recurring.filter((e) => e.id !== x.id); },
+            undo: () => DR.data && putBack(DR.data.recurring, x, i, 'id'),
+            commit: () => drRun('dirRecurring', { id: x.id, del: true }),
+          });
+        } });
     },
   });
 }
@@ -699,7 +716,7 @@ function openZpAdd() {
           const ym = payday(mondayOf($('#z-week', p).value)).slice(0, 7);
           if (DR.month !== ym) { DR.month = ym; render(); }
           sh.close();
-          toast(`${tc.value}: ${money(sum)} сом — выплата записана`);
+          toast(`${tc.value}: ${som(sum)} — выплата записана`);
         } catch { bgBack(sh); b.disabled = false; b.textContent = 'Записать выплату'; }
       };
     },
@@ -744,7 +761,7 @@ async function admSave(x, paid, sum, comment) {
     delete DR.data.admPaid;
     lsSet(drCacheKey(), JSON.stringify(DR.data));
     render();
-    toast(paid ? `${x.who}: ${money(sum)} сом — выплачено` : `${x.who}: отметка о выплате снята`, paid ? {
+    toast(paid ? `${x.who}: ${som(sum)} — выплачено` : `${x.who}: отметка о выплате снята`, paid ? {
       action: 'Отменить', onAction: () => admSave(x, false),
     } : {});
   } catch { a.paid = before; render(); }
@@ -820,7 +837,7 @@ const DR_ACT = {
     const x = admAll().find((p) => p.who === el.dataset.who && p.from === el.dataset.from);
     if (!x) return;
     if (el.dataset.v === '0') {
-      return confirmSheet({ title: 'Снять отметку о выплате?', text: `${esc(x.who)} · ${esc(admRange(x))} · ${money(x.sum)} сом. Запись уберётся с листа «ЗП администрации».`,
+      return confirmSheet({ title: 'Снять отметку о выплате?', text: `${esc(x.who)} · ${esc(admRange(x))} · ${som(x.sum)}. Запись уберётся с листа «ЗП администрации».`,
         ok: 'Снять', onOk: () => admSave(x, false) });
     }
     openAdmPay(x);
@@ -833,7 +850,7 @@ const DR_ACT = {
     const go = () => {
       if (paid) buzz(10);
       drRun('dirPaid', { week: w, teacher: t, row, paid }).then(() => {
-        toast(paid ? `${t}: ${money(x.total)} сом — выплачено` : manual ? `${t}: выплата ${money(x.total)} сом удалена` : `${t}: отметка о выплате снята`, paid ? {
+        toast(paid ? `${t}: ${som(x.total)} — выплачено` : manual ? `${t}: выплата ${som(x.total)} удалена` : `${t}: отметка о выплате снята`, paid ? {
           action: 'Отменить', onAction: () => drRun('dirPaid', { week: w, teacher: t, row, paid: false }).catch(() => {}),
         } : {});
       }).catch(() => {});
@@ -841,7 +858,7 @@ const DR_ACT = {
     // ручная выплата без отметки не существует — снятие её удаляет, поэтому спросим
     const manual = /^вручную/.test(x.sch || '');
     if (!paid && manual) {
-      return confirmSheet({ title: 'Удалить выплату?', text: `${esc(t)} · ${money(x.total)} сом · выплачено ${esc(ddmm(x.paid))}. Запись уберётся и из журнала на листе «Зарплаты».`,
+      return confirmSheet({ title: 'Удалить выплату?', text: `${esc(t)} · ${som(x.total)} · выплачено ${esc(ddmm(x.paid))}. Запись уберётся и из журнала на листе «Зарплаты».`,
         ok: 'Удалить', onOk: go });
     }
     go();
@@ -853,7 +870,7 @@ const DR_ACT = {
       toast('Отчёт скопирован — вставьте его в WhatsApp или Telegram');
     } catch {
       if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-      window.prompt('Скопируйте отчёт:', text);
+      copySheet('Отчёт за месяц', text);
     }
   },
   drCsv() {

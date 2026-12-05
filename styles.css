@@ -216,6 +216,7 @@ main { padding: 4px var(--gutter) calc(var(--tabbar-h) + env(safe-area-inset-bot
 }
 .input::placeholder { color: var(--faint); opacity: 1; }
 textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: vertical; line-height: 1.45; }
+.copy-area { width: 100%; min-height: 180px; max-height: 45vh; }
 .input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px var(--selection); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips.nowrap { flex-wrap: nowrap; overflow-x: auto; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4) 2px; scrollbar-width: none; }
@@ -253,6 +254,13 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
 .slot.off { opacity: .4; cursor: default; background: var(--card-2); }
 .slot.sel { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); background: var(--accent-soft); }
 .slot .tr { color: var(--amber); font-weight: var(--fw-regular); }
+.slot .seats { color: var(--link); }
+.slot .seats.full { color: var(--red); }
+/* «Свободные места сегодня»: те же плитки часов, в строку */
+.seat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.seat-chips .slot { min-height: 48px; min-width: 84px; padding: 6px 10px; }
+.seat-chips .slot.last small { color: var(--amber); }
+.free-row .title { font-weight: var(--fw-semi); }
 
 /* ---------- Меню выбора ---------- */
 .menu { background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
@@ -320,6 +328,11 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
 .lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 4px 6px; }
 .lbl-row label { font-size: var(--fs-caption); font-weight: var(--fw-regular); color: var(--muted); }
 .link-btn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-small); font-weight: var(--fw-regular); color: var(--link); min-height: 32px; }
+.gs-box { display: flex; margin-bottom: 14px; }
+.gs-box input { flex: 1; }
+#gsRes .section:first-child { margin-top: 0; }
+#gsRes mark { background: color-mix(in srgb, var(--accent) 18%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.ph-hint { margin-top: 6px; font-size: var(--fs-small); color: var(--amber); }
 .kbd-hint { display: none; }
 @media (hover: hover) and (pointer: fine) { .kbd-hint { display: block; } }
 .kbd-hint kbd { font: inherit; font-size: 11px; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line); background: var(--card); }
