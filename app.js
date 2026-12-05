@@ -532,11 +532,20 @@ const VIEWS = {
   tday: () => tViewDay(), ttrial: () => tViewTrials(), tstud: () => tViewStudents(), tzp: () => tViewZp(), tmore: () => tViewMore(),
 };
 /** Вкладки и заголовки зависят от того, кто открыл приложение: менеджер или преподаватель. */
-// директору — ещё вкладка «Директор» (director.js), первой
-const tabList = () => (isTeacher() ? T_TABS : isDirector() ? ['dir', ...TAB_ORDER] : TAB_ORDER);
+// директору — ещё вкладка «Директор» (director.js), первой. В нижнем меню телефона не больше 5 пунктов,
+// поэтому «Задачи» директора живут в «Ещё» (боковое меню компьютера — полное)
+const tabList = () => (isTeacher() ? T_TABS : isDirector() ? ['dir', ...TAB_ORDER.filter((v) => v !== 'tasks')] : TAB_ORDER);
 const sideList = () => (isTeacher() ? T_TABS : isDirector() ? ['dir', ...SIDE_ORDER] : SIDE_ORDER);
 const tabTitle = (v) => (isTeacher() ? T_TITLES : TITLES)[v];
 const tabIcon = (v) => T_TAB_IC[v] || M_TAB_IC[v] || v;
+
+/** Широкие таблицы (.t-cards) на телефоне становятся карточками: каждой ячейке — подпись из шапки таблицы. */
+function labelCells(root) {
+  $$('.t-cards table', root).forEach((t) => {
+    const heads = $$('thead th', t).map((th) => th.textContent.trim());
+    $$('tbody tr, tfoot tr', t).forEach((tr) => [...tr.cells].forEach((td, i) => { if (heads[i]) td.dataset.l = heads[i]; }));
+  });
+}
 
 /**
  * Каркас — меню слева, шапка, нижняя панель и «+» — рисуется один раз и дальше только обновляется.
@@ -592,13 +601,18 @@ function render(opts = {}) {
     if (isDirector() && DR.data) badges.dir = drAlerts().filter((a) => a.lvl === 'red').length;
   }
 
+  // вкладки, которых нет в нижнем меню (у директора — «Задачи»), открываются из «Ещё»:
+  // «Ещё» подсвечено, пока открыта такая вкладка, и несёт её счётчик
+  const inMore = tabs.filter((v) => !tabList().includes(v));
+  const moreN = inMore.reduce((s, v) => s + (badges[v] || 0), 0);
   // каркас: только активный пункт, счётчики и подписи
   $$('#app .nav-item, #app .tab').forEach((b) => {
-    const v = b.dataset.v;
-    b.classList.toggle('on', v === view);
+    const v = b.dataset.v, bar = b.classList.contains('tab');
+    b.classList.toggle('on', v === view || (bar && v === 'more' && inMore.includes(view)));
+    const n = bar && v === 'more' ? moreN : badges[v];
     const badge = $('.badge', b);
-    badge.textContent = badges[v] || '';
-    badge.classList.toggle('hidden', !badges[v]);
+    badge.textContent = n || '';
+    badge.classList.toggle('hidden', !n);
   });
   $('#tbTitle').textContent = tabTitle(view);
   $('#tbSub').textContent = view === 'today' || view === 'tday' ? `${WDF[d.getDay()]}, ${d.getDate()} ${MONF[d.getMonth()]}` : me();
@@ -622,6 +636,7 @@ function render(opts = {}) {
   main.className = '';
   if (cls) { void main.offsetWidth; main.className = cls; }
   main.innerHTML = VIEWS[view]();
+  labelCells(main);
   window.scrollTo(0, scroll);
   if (cls || anim === 'vt') flash($('.tb-text'), 'title-in');
   bindSearch();
@@ -1004,8 +1019,8 @@ function taskRow(t, o = {}) {
   }
   return `<div class="row ${t.done ? 'done' : ''} ${isTmp(t.id) ? 'pending' : ''}">
     <button class="check ${t.done ? 'on' : ''}" data-act="taskDone" data-id="${esc(t.id)}" aria-label="Готово">${ic('check', 3)}</button>
-    <div class="main">
-      <div class="title tap" data-act="task" data-id="${esc(t.id)}">${esc(t.title)}</div>
+    <div class="main tap" data-act="task" data-id="${esc(t.id)}">
+      <div class="title">${esc(t.title)}</div>
       <div class="meta">${meta.join(' · ')}</div>
       ${acts}
     </div></div>`;
@@ -1177,8 +1192,16 @@ function profilesSection(d) {
 function viewMore() {
   const d = S.d;
   const tg = d.telegram || {};
+  // вкладки, которые не поместились в нижнее меню (у директора — «Задачи»); на компьютере они в боковом меню
+  const extra = sideList().filter((v) => v !== 'more' && !tabList().includes(v));
+  const mine = openTasks().filter(myTask);
+  const late = mine.filter((x) => x.due && x.due < nowS()).length;
+  const extraMeta = { tasks: `<small>открытых: ${mine.length}</small>${late ? `<span class="badge" aria-label="Просрочено: ${late}">${late}</span>` : ''}` };
 
   return `<div class="more-grid"><div>
+  ${extra.length ? `<section class="section more-tabs"><div class="menu">${extra.map((v) => `
+    <button data-act="tab" data-v="${v}">${ic(tabIcon(v))}<span>${tabTitle(v)}</span>${extraMeta[v] || ''}</button>`).join('')}
+  </div></section>` : ''}
   <section class="section"><div class="list">
     <div class="row"><div class="check on" style="background:var(--accent);border-color:var(--accent)">${ic('user', 2)}</div>
       <div class="main"><div class="title">${esc(d.me)}</div><div class="meta">${isMain() ? 'Главный менеджер: общие напоминания приходят вам' : isAdmin() ? 'Администратор' : 'Менеджер'}</div></div></div>
@@ -1202,6 +1225,7 @@ function viewMore() {
     <div class="seg">${Object.entries(SKINS).map(([k, label]) => `<label class="chip"><input type="radio" name="skin" value="${k}"
       ${(lsGet('espada-skin') || 'brand') === k ? 'checked' : ''} data-skin-pick><span>${label}</span></label>`).join('')}</div>
     <p class="hint">Выбор сохраняется на этом устройстве.</p>
+    <p class="hint kbd-hint">Клавиши: <kbd>N</kbd> новый пробный, <kbd>E</kbd> новый ученик, <kbd>P</kbd> оплата, <kbd>/</kbd> поиск, <kbd>Esc</kbd> закрыть окно.</p>
     ${APP_VERSION ? `<p class="hint">Версия приложения: ${esc(APP_VERSION)}</p>` : ''}
     <p class="hint skin-credit">Шрифт Gros Ventre — Dimitri Antonov, Blue Curve Designstudio (CC BY 4.0). Буквы Ү Ө Ң — из Montserrat (SIL OFL 1.1).</p></section>
 
@@ -1323,15 +1347,52 @@ function stageSheets() {
     stageTimer = setTimeout(() => b.classList.remove('sheet-stage'), reduced() || !phoneMQ.matches ? 0 : 380);
   }
 }
+/**
+ * Окна и системная «Назад» (кнопка Android, жест iOS): пока открыто окно, в истории лежит одна запись-сторож,
+ * и «Назад» закрывает верхнее окно, а не уходит со страницы. Синхронизация отложена на такт:
+ * «закрыть одно и сразу открыть другое» не трогает историю.
+ * Фокус: фон (#app и нижние окна) на это время inert — Tab и экранный диктор остаются в окне.
+ */
+let histSkip = false, histTimer = 0;
+const histOurs = () => !!(history.state && history.state.espadaSheet);
+if (histOurs()) history.replaceState(null, ''); // перезагрузка с открытым окном: сторож от прошлой страницы не нужен
+function syncSheets() {
+  const top = stack[stack.length - 1];
+  $('#app').inert = !!top;
+  [...$('#sheets').children].forEach((w) => { w.inert = !!top && w !== top.wrap; });
+  clearTimeout(histTimer);
+  histTimer = setTimeout(() => {
+    if (stack.length && !histOurs()) history.pushState({ espadaSheet: 1 }, '');
+    else if (!stack.length && histOurs()) { histSkip = true; history.back(); }
+  }, 0);
+}
+window.addEventListener('popstate', () => {
+  if (histSkip) { histSkip = false; return; }
+  if (stack.length) stack[stack.length - 1].close();
+});
+/** После любого изменения стопки окон: отъезд экрана, история, фокус. */
+function sheetsChanged() { stageSheets(); syncSheets(); }
+/** Фокус вернуть туда, откуда окно открыли (если та кнопка ещё на экране и других окон нет). */
+function restoreFocus(sh) {
+  if (stack.length) { stack[stack.length - 1].panel.focus({ preventScroll: true }); return; } // под ним ещё окно — фокус в него
+  if (sh.opener && document.contains(sh.opener)) sh.opener.focus({ preventScroll: true });
+}
+let sheetSeq = 0;
 function openSheet(build, opts = {}) {
+  const uid = ++sheetSeq;
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap' + (opts.small ? ' small' : '');
   wrap.innerHTML = '<div class="sheet-backdrop"></div><div class="sheet" role="dialog" aria-modal="true"></div>';
   const panel = $('.sheet', wrap);
   const sh = {
-    wrap, panel, live: !!opts.live, data: opts.data || {},
+    wrap, panel, live: !!opts.live, data: opts.data || {}, opener: document.activeElement,
     close: () => closeSheet(sh),
-    render() { panel.innerHTML = '<div class="grabber"></div>' + build(sh); if (opts.after) opts.after(sh); },
+    render() {
+      panel.innerHTML = '<div class="grabber"></div>' + build(sh);
+      const h = $('.sheet-h h3', panel); // имя окна для экранного диктора — его заголовок
+      if (h) { h.id = 'sh-t-' + uid; panel.setAttribute('aria-labelledby', h.id); }
+      if (opts.after) opts.after(sh);
+    },
     onClose: opts.onClose,
   };
   $('.sheet-backdrop', wrap).onclick = sh.close;
@@ -1341,7 +1402,10 @@ function openSheet(build, opts = {}) {
   panel.addEventListener('scroll', () => panel.classList.toggle('scrolled', panel.scrollTop > 4), { passive: true });
   dragToClose(sh);
   document.body.style.overflow = 'hidden';
-  stageSheets();
+  sheetsChanged();
+  // фокус — в окно (не в первое поле: на телефоне это открыло бы клавиатуру); имя окна — его заголовок
+  panel.tabIndex = -1;
+  panel.focus({ preventScroll: true });
   return sh;
 }
 function closeSheet(sh) {
@@ -1359,7 +1423,8 @@ function closeSheet(sh) {
   sh.panel.classList.add('closing');
   setTimeout(() => sh.wrap.remove(), reduced() ? 0 : ms + 40);
   if (!stack.length) document.body.style.overflow = '';
-  stageSheets();
+  sheetsChanged();
+  restoreFocus(sh);
   if (sh.onClose) sh.onClose();
 }
 /**
@@ -1376,7 +1441,8 @@ function bgSave(sh, msg) {
   sh.panel.classList.add('closing');
   setTimeout(() => { if (sh.bg) sh.wrap.style.display = 'none'; }, reduced() ? 0 : 260);
   if (!stack.length) document.body.style.overflow = '';
-  stageSheets();
+  sheetsChanged();
+  restoreFocus(sh);
 }
 function bgBack(sh) {
   if (!sh || !sh.bg) return;
@@ -1387,7 +1453,8 @@ function bgBack(sh) {
   $('#sheets').appendChild(sh.wrap); // поверх остальных, с анимацией появления
   stack.push(sh);
   document.body.style.overflow = 'hidden';
-  stageSheets();
+  sheetsChanged();
+  sh.panel.focus({ preventScroll: true });
 }
 
 /** Нижнее окно можно смахнуть вниз пальцем, как в iOS. */
@@ -1732,7 +1799,7 @@ function openEnroll(src) {
       <div class="field"><span class="lbl">Преподаватель</span><div class="chips">${radios('teacher', teachers, teachers.includes(init.teacher) ? init.teacher : '')}</div></div>
       <div class="field"><label for="e-name">Имя</label><input class="input" id="e-name" name="name" value="${esc(init.name)}"></div>
       <div class="field"><label for="e-phone">Телефон</label><input class="input" id="e-phone" name="phone" type="tel" value="${esc(prettyPhone(init.phone))}"></div>
-      <div class="field"><label for="e-grade">Класс</label><input class="input" id="e-grade" name="grade" inputmode="numeric" value="${esc(init.grade)}" placeholder="Например, 9 или 1 курс"></div>
+      <div class="field"><label for="e-grade">Класс</label><input class="input" id="e-grade" name="grade" value="${esc(init.grade)}" placeholder="Например, 9 или 1 курс"></div>
       <div class="field"><span class="lbl">Формат</span><div class="seg">${radios('format', m.formats, 'Группа')}</div></div>
       <div class="field"><span class="lbl">Онл / Офф</span><div class="seg">${radios('onl', ['Офлайн', 'Онлайн'], init.onl)}</div></div>
       <div class="field"><span class="lbl">Дни занятий</span><div class="chips">${radios('days', m.days, '')}</div></div>
@@ -1988,7 +2055,8 @@ const ACT = {
   tab(el) {
     const v = el.dataset.v;
     if (v === S.view) { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; }
-    const tabs = sideList();
+    // на телефоне вкладки из «Ещё» стоят после него: «Ещё» → «Задачи» — шаг вперёд
+    const tabs = phoneMQ.matches ? [...tabList(), ...sideList().filter((x) => !tabList().includes(x))] : sideList();
     const dir = tabs.indexOf(v) > tabs.indexOf(S.view) ? 'left' : 'right';
     const fabFade = v === 'more' || S.view === 'more'; // «+» на «Ещё» прячется
     S.view = v;
@@ -2231,6 +2299,8 @@ document.addEventListener('keydown', (e) => {
   if (typing || e.metaKey || e.ctrlKey || e.altKey || !S.d || stack.length || isTeacher()) return;
   const k = e.key.toLowerCase();
   if (k === 'n' || k === 'т') { e.preventDefault(); openBookTrial(); }
+  if (k === 'e' || k === 'у') { e.preventDefault(); openEnroll({ teacher: SM.teacher }); }
+  if (k === 'p' || k === 'з') { e.preventDefault(); payPick(); }
   if (e.key === '/') {
     e.preventDefault();
     if (S.view === 'trials') { const aq = $('#aq'); if (aq) aq.focus(); return; }
@@ -2238,6 +2308,14 @@ document.addEventListener('keydown', (e) => {
     const sq = $('#sq'); if (sq) sq.focus();
   }
 });
+
+/** Клавиша P: оплата без поиска ученика — список тех, у кого подошла оплата или есть долг (как в «Сегодня»). */
+function payPick() {
+  const list = S.d.payments || [];
+  if (!list.length) { toast('Сейчас ни у кого не подошла оплата и нет долгов'); return; }
+  pick('Оплата', list.map((p) => ({ label: p.name, note: [p.teacher, p.status === 'Долг' ? 'долг' : p.nextDate ? 'оплата ' + ruDate(p.nextDate) : ''].filter(Boolean).join(' · '),
+    onPick: () => openPayment(p) })));
+}
 
 /* ============================== Уведомления ============================== */
 

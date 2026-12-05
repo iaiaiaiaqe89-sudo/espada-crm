@@ -261,6 +261,8 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
 .menu button .dot { color: var(--c); }
 .menu button.cur { font-weight: var(--fw-regular); }
 .menu button small { color: var(--muted); margin-left: auto; font-size: var(--fs-small); }
+/* «Ещё»: вкладки, не поместившиеся в нижнее меню; на компьютере они в боковом меню */
+@media (min-width: 760px) { .more-tabs { display: none; } }
 
 /* ---------- Уведомления ---------- */
 #toast {
@@ -294,11 +296,45 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
 .table th, .table td { padding: 10px 12px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .table th { color: var(--muted); font-weight: var(--fw-regular); font-size: var(--fs-micro); border-top: 0; }
 .table th:first-child, .table td:first-child { text-align: left; }
+/* Телефон. Широкие таблицы (.t-cards) — карточки: первая ячейка — заголовок, остальные — «подпись над числом» в сетке.
+   Узкие таблицы ужимаются, чтобы помещаться без прокрутки на 360 px. Селекторы с запасом: teacher.css и director.css грузятся позже. */
+@media (max-width: 759px) {
+  .list .table th, .list .table td { padding-inline: 6px; }
+  .list .table th { white-space: normal; } /* длинная шапка («Расходы и ЗП») переносится, числа — нет */
+  .list .table th:first-child, .list .table td:first-child { padding-left: 14px; white-space: normal; -webkit-hyphens: auto; hyphens: auto; }
+  .list .table th:last-child, .list .table td:last-child { padding-right: 14px; }
+  .list.t-cards { overflow: hidden; }
+  .t-cards .table, .t-cards .table tbody, .t-cards .table tfoot { display: block; }
+  .t-cards .table thead { display: none; }
+  .t-cards .table tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px 12px; padding: 13px 14px 14px; border-top: 1px solid var(--line); }
+  .t-cards .table tbody tr:first-child { border-top: 0; }
+  .t-cards .table tr:has(> td:nth-child(7):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } /* 6 чисел — 3+3, а не 4+2 */
+  .t-cards .table tfoot tr { background: var(--card-2); }
+  .t-cards .table td, .t-cards .table tfoot td { padding: 0; border: 0; text-align: left; white-space: normal; font-size: var(--fs-body); }
+  .t-cards .table td:first-child { grid-column: 1 / -1; padding: 0; font-weight: var(--fw-semi); }
+  .t-cards .table td[data-l]:not(:first-child)::before { content: attr(data-l); display: block; margin-bottom: 2px; color: var(--muted); font-size: var(--fs-micro); font-weight: var(--fw-regular); }
+  .t-cards .table td:empty { display: none; }
+}
 
 /* ---------- v4: буфер обмена, класс в слотах ---------- */
 .lbl-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 4px 6px; }
 .lbl-row label { font-size: var(--fs-caption); font-weight: var(--fw-regular); color: var(--muted); }
 .link-btn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-small); font-weight: var(--fw-regular); color: var(--link); min-height: 32px; }
+.kbd-hint { display: none; }
+@media (hover: hover) and (pointer: fine) { .kbd-hint { display: block; } }
+.kbd-hint kbd { font: inherit; font-size: 11px; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line); background: var(--card); }
+/* Палец: у мелких значков и ссылок-кнопок вид прежний, а зона нажатия — не меньше 44×44 (невидимый слой по центру) */
+@media (pointer: coarse) {
+  .link-btn, .sheet-h .x, .fz-b, .section-h .link, .preview-bar button { position: relative; }
+  .link-btn::after, .sheet-h .x::after, .row-menu::after, .seg .chip::after, .seg .chip-btn::after,
+  .fz-b::after, .section-h .link::after, .preview-bar button::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+  }
+  /* имя и телефон внутри строки текста: зона нажатия выше строки, раскладка та же */
+  .row .title > a[data-act] { padding-block: 14px; }
+  .t-phone { padding-block: 12px; margin-block: -12px; }
+  .btn.wa { min-width: 44px; }
+}
 .link-btn svg { width: 15px; height: 15px; }
 .slot.match { border-color: var(--link); background: color-mix(in srgb, var(--accent-soft) 70%, var(--card)); }
 .slot .mt { color: var(--link); font-weight: var(--fw-regular); }

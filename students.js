@@ -538,7 +538,7 @@ function arDimTable(title, groups, o = {}) {
     const cells = o.full ? [s.booked, s.won, pctS(s.pct), s.came, s.think, s.refuse, s.noShow] : [s.booked, s.won, pctS(s.pct)];
     foot = `<tfoot><tr><td>Итого</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr></tfoot>`;
   }
-  return tSec(title, null, `<div class="list ar-scroll"><table class="table ar-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
+  return tSec(title, null, `<div class="list ar-scroll ${o.full ? 't-cards' : ''}"><table class="table ar-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody>${foot}</table></div>`);
 }
 /** Класс пишут по-разному: «7 класс», «7 кл», «7кл», «7/8», «5кл олимпиадница» — берём номер в начале. 0 — не указан, 99 — без номера. */
@@ -652,6 +652,7 @@ function redrawArchive() {
   const w = $('#arWrap');
   if (!w) return render();
   w.innerHTML = arListInner();
+  labelCells(w);
 }
 
 function viewTrials() {
@@ -673,7 +674,7 @@ function viewTrials() {
     const v = arCount((AR.list || []).filter((x) => x.date.slice(0, 7) === ym && (!AR.teacher || x.teacher === AR.teacher)));
     if (v.n || i === 0) months.push([ym, v]);
   }
-  const table = (head, rows) => `<div class="list"><table class="table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = (head, rows) => `<div class="list ar-scroll"><table class="table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const tTable = byT.length ? tSec('По преподавателям', null, table(['Преподаватель', 'Пробных', 'Записались', '%'],
     byT.sort((a, b) => b[1].n - a[1].n).map(([tc, v]) => `<tr class="tap ${AR.teacher === tc ? 'on' : ''}" data-act="arTeacher" data-v="${esc(tc)}"><td>${esc(tc)}</td><td>${v.n}</td><td>${v.won}</td><td>${pctTxt(v)}</td></tr>`).join(''))) : '';
   const mTable = AR.list ? tSec('По месяцам', null, table(['Месяц', 'Пробных', 'Записались', '%'],

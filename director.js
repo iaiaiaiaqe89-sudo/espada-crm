@@ -457,7 +457,7 @@ function drFinance() {
     const x = drMonth(shiftYM(curYM(), -i));
     if (x.income || x.cost || i < 3) months.push(x);
   }
-  const table = tSec('По месяцам', null, `<div class="list ar-scroll"><table class="table ar-table dr-table">
+  const table = tSec('По месяцам', null, `<div class="list ar-scroll t-cards"><table class="table ar-table dr-table">
     <thead><tr><th>Месяц</th><th>Поступления</th><th>Расходы</th><th>ЗП</th><th>Прибыль</th></tr></thead>
     <tbody>${months.map((x) => `<tr class="tap ${x.ym === ym ? 'on' : ''}" data-act="drSetMonth" data-v="${x.ym}"><td>${esc(ymShort(x.ym))}${x.phase === 'before' ? '*' : ''}</td>
       <td>${money(x.income)}</td><td>${x.phase === 'before' ? '—' : money(x.expSum)}</td><td>${x.phase === 'before' ? '—' : money(x.zpSum + x.admSum)}</td>
@@ -488,7 +488,7 @@ function drTeam() {
   }).sort((a, b) => b.inc - a.inc || b.live - a.live);
   const tot = (f) => sumBy(rows, f);
   const totTr = arStats(m.trials);
-  const table = `<div class="list ar-scroll"><table class="table ar-table dr-table dr-team">
+  const table = `<div class="list ar-scroll t-cards"><table class="table ar-table dr-table dr-team">
     <thead><tr><th>Преподаватель</th><th>Учатся</th>${isCur ? '<th>Загрузка</th><th>Своб. ч</th>' : ''}<th>Новые</th><th>Выбыли</th><th>Пробных</th><th>Конв.</th>
       <th>Поступления</th><th>ЗП</th><th>Разница</th>${isCur ? '<th>Долг</th><th>Вход</th>' : ''}</tr></thead>
     <tbody>${rows.map((r) => `<tr class="tap" data-act="openCab" data-name="${esc(r.tc)}"><td>${esc(r.tc)}</td>
@@ -534,7 +534,7 @@ function drGrow() {
     const x = drMonth(shiftYM(ym, -i));
     if (x.tr.all || x.newSt || x.left || x.students != null || i < 3) rows.push(x);
   }
-  const table = tSec('По месяцам', null, `<div class="list ar-scroll"><table class="table ar-table dr-table">
+  const table = tSec('По месяцам', null, `<div class="list ar-scroll t-cards"><table class="table ar-table dr-table">
     <thead><tr><th>Месяц</th><th>Пробных</th><th>Записались</th><th>Конв.</th><th>Новые</th><th>Выбыли</th><th>Учатся</th></tr></thead>
     <tbody>${rows.map((x) => `<tr><td>${esc(ymShort(x.ym))}</td><td>${x.tr.booked}</td><td>${x.tr.won}</td><td>${pctS(x.tr.pct)}</td>
       <td>${x.phase === 'before' ? '—' : x.newSt}</td><td>${x.phase === 'before' ? '—' : x.left}</td><td>${x.students == null ? '—' : x.students}</td></tr>`).join('')}</tbody></table></div>`);

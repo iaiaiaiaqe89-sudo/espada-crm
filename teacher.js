@@ -104,8 +104,8 @@ function tViewDay() {
       const n = nl + nt;
       const warn = S.d.trials.some((x) => x.date === d && !x.result && tStarted(x.date, x.time));
       const sub = [nl ? `${nl} ${plural(nl, ['урок', 'урока', 'уроков'])}` : '', nt ? `${nt} пр.` : ''].filter(Boolean).join(' · ') || '—';
-      return `<button class="wk-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''} ${dd.getDay() === 0 ? 'off' : ''}" data-act="tDay" data-v="${d}"
-        aria-label="${esc(tDayTitle(d))}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b><i class="${warn ? 'warn' : n ? 'has' : ''}"></i><small>${sub}</small></button>`;
+      return `<div class="wk-cell ${d === day ? 'on' : ''}"><button class="wk-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''} ${dd.getDay() === 0 ? 'off' : ''}" data-act="tDay" data-v="${d}"
+        aria-label="${esc(tDayTitle(d))}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b><i class="${warn ? 'warn' : n ? 'has' : ''}"></i><small>${sub}</small></button>${tWeekItems(d)}</div>`;
     }).join('')}</div>
     <button class="wk-nav next" data-act="tWeek" data-v="7" aria-label="Следующая неделя">${ic('chev', 2.4)}</button>
   </div>
@@ -139,6 +139,17 @@ function tViewDay() {
     ? `<aside class="t-side desk-only">${tSec('Статус по часам', null, `<div class="list">${tHourRows(dow)}</div>`)}
       <p class="hint">Нажмите на час, чтобы поменять статус. Он меняет постоянное расписание на все недели.</p></aside>` : '';
   return strip + stats + `<div class="t-cols ${side ? '' : 'one'}"><div class="t-day">${tSec(esc(tDayTitle(day)), null, body, edit)}${hint}</div>${side}</div>`;
+}
+
+/** Компьютер: столбец дня в недельной сетке — время и кто. Нажатие открывает этот день ниже. На телефоне скрыт. */
+function tWeekItems(d) {
+  const items = [
+    ...tLessons(d).map((l) => ({ time: l.time, cls: '', txt: l.kids.length === 1 ? l.kids[0].name : `${tTypeLabel(l.type, l.kids.length)} · ${l.kids.length}` })),
+    ...tTrialsOn(d).map((x) => ({ time: x.time, cls: 'trial' + (!x.result && tStarted(x.date, x.time) ? ' need' : ''), txt: x.name || 'без имени' })),
+  ].sort(tByTime);
+  if (!items.length) return '';
+  return `<div class="wk-items" aria-hidden="true">${items.map((x) => `<button type="button" tabindex="-1" class="wk-it ${x.cls}" data-act="tDay" data-v="${d}">
+    <b>${esc(x.time)}</b><span>${esc(x.txt)}</span></button>`).join('')}</div>`;
 }
 
 function tLessonCard(day, l) {
@@ -392,7 +403,7 @@ function tOpenForm(s, pre) {
     <form id="tForm" autocomplete="off">
       <div class="field"><label for="tf-name">Имя</label><input class="input" id="tf-name" name="name" value="${esc(v.name || '')}"></div>
       <div class="field"><label for="tf-phone">Телефон</label><input class="input" id="tf-phone" name="phone" type="tel" value="${esc(v.phone ? prettyPhone(v.phone) : '')}" placeholder="Необязательно"></div>
-      <div class="field"><label for="tf-grade">Класс</label><input class="input" id="tf-grade" name="grade" inputmode="numeric" value="${esc(v.grade || '')}" placeholder="Например, 9 или 1 курс"></div>
+      <div class="field"><label for="tf-grade">Класс</label><input class="input" id="tf-grade" name="grade" value="${esc(v.grade || '')}" placeholder="Например, 9 или 1 курс"></div>
       <div class="field"><span class="lbl">Формат</span><div class="seg">${radios('format', m.formats, v.format)}</div></div>
       <div class="field"><span class="lbl">Онл / Офф</span><div class="seg">${radios('onl', ['Офлайн', 'Онлайн'], v.onl || 'Офлайн')}</div></div>
       <div class="field"><span class="lbl">Дни занятий</span><div class="chips">${radios('days', m.days, v.days || '')}</div></div>
@@ -728,6 +739,51 @@ function tExitCab() {
   window.scrollTo(0, m.scroll || 0);
   load(true);
 }
+
+/**
+ * Телефон: свайп влево-вправо по расписанию дня — следующий/предыдущий день, по полосе недели — неделя.
+ * Пустое воскресенье пропускается. Содержимое дня едет за пальцем; при «Уменьшить движение» — без этого.
+ */
+(() => {
+  let sw = null;
+  const parts = () => $$('#view > .hello, #view > .t-cols');
+  const reset = (anim) => parts().forEach((el) => {
+    el.style.transition = anim ? `transform var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out)` : '';
+    el.style.transform = ''; el.style.opacity = '';
+    if (anim) setTimeout(() => { el.style.transition = ''; }, 260);
+  });
+  document.addEventListener('touchstart', (e) => {
+    sw = null;
+    const tg = e.target;
+    if (e.touches.length !== 1 || !S.d || !isTeacher() || S.view !== 'tday' || stack.length || isWide() || !tg.closest) return;
+    if (!tg.closest('#view') || tg.closest('.chips.nowrap, .ar-scroll, input, textarea, select')) return;
+    sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false, week: !!tg.closest('.wk') };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!sw) return;
+    const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+    if (!sw.on) {
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) sw.on = true;
+      else if (Math.abs(dy) > 10) { sw = null; return; } else return;
+    }
+    sw.dx = dx;
+    if (!sw.week && !reduced()) parts().forEach((el) => { el.style.transform = `translateX(${dx * 0.35}px)`; el.style.opacity = String(1 - Math.min(0.35, Math.abs(dx) / 700)); });
+  }, { passive: true });
+  const end = () => {
+    if (!sw || !sw.on) { sw = null; return; }
+    const { dx, week } = sw; sw = null;
+    if (Math.abs(dx) < 60) { reset(!reduced()); return; }
+    const n = dx < 0 ? 1 : -1;
+    reset(false);
+    if (week) { ACT.tWeek({ dataset: { v: String(n * 7) } }); return; }
+    let d = addDays(TS.day || todayS(), n);
+    if (!parseD(d).getDay() && !tLessons(d).length && !tTrialsOn(d).length) d = addDays(d, n);
+    TS.day = d;
+    render({ anim: n > 0 ? 'left' : 'right' });
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', () => { if (sw && sw.on) reset(false); sw = null; });
+})();
 
 const T_ACT = {
   tDay(el) {

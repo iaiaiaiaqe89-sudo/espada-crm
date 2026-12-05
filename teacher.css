@@ -6,6 +6,8 @@
 /* ---------- Неделя ---------- */
 .wk { display: flex; align-items: stretch; gap: 4px; margin-top: 8px; }
 .wk-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wk-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wk-items { display: none; }
 .wk-day {
   display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; border-radius: var(--r-md);
   background: var(--card); border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit;
@@ -130,7 +132,19 @@
 .desk-only { display: none; }
 .wk-day small { display: none; }
 @media (min-width: 1000px) {
-  .wk { max-width: 860px; }
+  /* неделя целиком: под каждым днём — его занятия и пробные */
+  .wk { max-width: 1120px; }
+  .wk-items { display: flex; flex-direction: column; gap: 3px; }
+  .wk-it {
+    display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 5px 8px; border-radius: 8px; text-align: left; cursor: pointer;
+    background: var(--card); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.3;
+  }
+  .wk-it b { flex: none; font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
+  .wk-it span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .wk-it.trial { box-shadow: inset 3px 0 0 var(--amber); }
+  .wk-it.need { box-shadow: inset 3px 0 0 var(--red); }
+  .wk-cell.on .wk-it { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  @media (hover: hover) and (pointer: fine) { .wk-it:hover { background: var(--card-2); } }
   .wk-day { padding: 8px 0 9px; gap: 2px; }
   .wk-day i.has { background: transparent; }
   .wk-day small { display: block; font-size: 11.5px; font-weight: var(--fw-regular); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
@@ -233,7 +247,7 @@
 
 /* Переключение профилей (менеджер + преподаватель на одном устройстве) */
 .side-foot.can-switch { cursor: pointer; border-radius: 10px; }
-.side-foot.can-switch:hover .me-name { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .side-foot.can-switch:hover .me-name { text-decoration: underline; text-underline-offset: 3px; } }
 .prof-menu button.cur { cursor: default; }
 
 /* Прошедший пробный в кабинете: вся карточка открывает итог и отзыв */

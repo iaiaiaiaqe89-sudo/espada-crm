@@ -11,6 +11,7 @@
 ::selection { background: var(--selection); }
 :focus { outline: none; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+.sheet:focus-visible { outline: none; } /* окно получает фокус целиком — рамка вокруг всей шторки не нужна */
 .input:focus-visible, .search input:focus-visible, textarea:focus-visible { outline: none; }
 .chip input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
@@ -83,8 +84,8 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .stat:active, .slot:active:not(:disabled), .more-btn:active { transform: scale(.96); }
 .fab:active { transform: scale(.9); }
 .menu button:active, .more-btn:active { background: var(--card-2); }
-.title.tap, .row a { transition: opacity var(--dur-1) ease; }
-.title.tap:active, .row a:active { opacity: .6; }
+.title.tap, .main.tap > .title, .row a { transition: opacity var(--dur-1) ease; }
+.title.tap:active, .main.tap:active:not(:has(button:active, a:active)) > .title, .row a:active { opacity: .6; }
 @media (hover: hover) and (pointer: fine) {
   .icon-btn:hover { background: var(--card-2); }
   .chip span:hover, .chip-btn:hover { border-color: color-mix(in srgb, var(--text) 25%, var(--line)); }
@@ -190,7 +191,7 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 
 /* ---------------------------------------------------------------- галочка, схлопывание, «подпрыгивание» */
 .check { position: relative; transition: transform var(--dur-1) var(--ease-out); }
-.check::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; } /* палец попадает легче */
+.check::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); border-radius: 50%; } /* палец попадает легче */
 .check:active { transform: scale(.86); }
 .check.pop { animation: check-pop var(--dur-3) var(--spring-pop); }
 .check.pop svg { animation: tick-in var(--dur-2) 40ms var(--ease-out) backwards; }

@@ -1,20 +1,17 @@
 {
   "name": "Эспада CRM",
   "short_name": "Эспада",
+  "description": "CRM центра математики «Эспада»",
   "display": "standalone",
-  "background_color": "#F5F7F5",
-  "theme_color": "#00200F",
+  "scope": "./",
+  "background_color": "#F3F0E8",
+  "theme_color": "#F3F0E8",
   "lang": "ru",
+  "dir": "ltr",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
