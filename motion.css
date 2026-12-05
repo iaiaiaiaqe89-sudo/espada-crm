@@ -130,7 +130,7 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
   /* Стекло со скруглением: во время перехода Chromium рисует размытие на весь прямоугольник слоя (углы капсулы и «+»).
      Картинку обрезаем по форме, а внешнюю тень на это время рисует рамка группы. */
   ::view-transition-image-pair(tabbar) { border-radius: 30px; overflow: clip; }
-  ::view-transition-group(tabbar) { border-radius: 30px; box-shadow: var(--lg-drop); }
+  ::view-transition-group(tabbar) { border-radius: 30px; box-shadow: 0 0 0 .5px var(--lg-nav-edge), var(--lg-nav-drop); }
   ::view-transition-image-pair(fab) { border-radius: 50%; overflow: clip; }
   ::view-transition-group(fab) { border-radius: 50%; box-shadow: var(--lg-fab-drop); }
   /* на «Ещё» «+» тает и возвращается — тень рамки таять не умеет, на эти переходы её нет (метку ставит app.js) */
@@ -156,8 +156,8 @@ button.stat { display: block; width: 100%; text-align: left; font: inherit; colo
 .tabbar > .ind { transition-timing-function: var(--spring-pop); }
 .tabbar > .ind::before {
   content: ""; position: absolute; left: 3px; right: 3px; top: 0; bottom: 0; border-radius: 24px;
-  background: var(--lg-lens);
-  box-shadow: inset 0 1px 0 var(--lg-rim), inset 0 -1px 0 var(--lg-rim-low), 0 1px 4px rgba(0, 0, 0, .18);
+  background: var(--lg-nav-lens);
+  box-shadow: var(--lg-nav-lens-shadow);
 }
 .tabbar > .ind.stretch::before { animation: lens-stretch var(--dur-3) var(--ease-out); }
 @keyframes lens-stretch { 35% { transform: scaleX(1.16) scaleY(.92); } }
@@ -335,7 +335,7 @@ body.loading #progress::before { animation-play-state: running; }
     -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 18px); mask-image: linear-gradient(to bottom, transparent 0, black 18px);
   }
   /* «жидкое стекло»: нижнее меню — дымчатая капсула, сквозь неё размыто видно список */
-  .tabbar { background: var(--lg-nav-tint); -webkit-backdrop-filter: var(--lg-blur) brightness(.75); backdrop-filter: var(--lg-blur) brightness(.75); }
+  .tabbar { background: var(--lg-nav-tint); -webkit-backdrop-filter: blur(18px) saturate(190%); backdrop-filter: blur(18px) saturate(190%); }
   /* «+» — зелёное стекло над капсулой */
   .fab { background: color-mix(in srgb, var(--accent) 86%, transparent); -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%); }
   /* шапка: размытие есть всегда (над пустым фоном его не видно), полупрозрачная подложка — при прокрутке */
