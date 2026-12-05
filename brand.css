@@ -20,7 +20,7 @@
 .lg-o { fill: var(--logo-ink); }
 .lg-f { fill: var(--logo-fill); }
 .lg-s { fill: var(--logo-ink); opacity: .2; } /* тень под волной: тот же цвет, 20% — как в брендбуке */
-.sidebar { --logo-ink: var(--nav-text-on); --logo-fill: var(--hero-bg); }
+.sidebar { --logo-ink: var(--nav-logo-ink); --logo-fill: var(--nav-logo-fill); }
 .skin-credit { display: block; }
 
 /* ---------- Заголовок раздела: маленькая «Волна» ---------- */

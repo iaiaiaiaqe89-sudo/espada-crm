@@ -261,7 +261,7 @@ body.loading #progress::before { animation-play-state: running; }
   }
   /* уведомления и кружок обновления */
   .toast { background: color-mix(in srgb, var(--toast-bg) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
-  .toast.err { background: color-mix(in srgb, var(--red) 92%, transparent); }
+  .toast.err { background: color-mix(in srgb, var(--danger) 92%, transparent); }
   #ptr { background: color-mix(in srgb, var(--card) 86%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 }
 
@@ -304,7 +304,7 @@ html, body { overflow-x: clip; }
 @media (hover: hover) and (pointer: fine) { .row-menu:hover { background: var(--card-2); color: var(--text); } }
 .row.has-menu .main { padding-right: 32px; }
 .menu button.danger, .menu button.danger svg { color: var(--red); }
-.btn.danger-solid { background: var(--red); border-color: var(--red); color: var(--on-status); }
+.btn.danger-solid { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); }
 .btn.ghost.danger { border-color: transparent; }
 .link-btn.danger { color: var(--red); }
 .confirm-text { margin: 2px 4px 0; font-size: var(--fs-small); line-height: 1.5; color: var(--muted); }

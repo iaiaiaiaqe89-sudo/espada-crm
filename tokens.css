@@ -5,9 +5,11 @@
 
    Источники:
    • шрифт, знак, «Волна» и «Блок с текстом» — брендбук «Эспада» (slides.pdf);
-   • палитра — задача на редизайн: глубокий зелёный #0F4A37 / #136B45,
-     почти чёрный зелёный, кремовый фон #F3F0E8, шалфей, приглушённые статусы.
-     Лайма и оранжевого нет.
+   • палитра — задача на редизайн: глубокий зелёный, почти чёрный зелёный, кремовый фон #F3F0E8,
+     шалфей, приглушённые статусы, без лайма и оранжевого. По просьбе заказчика (5 декабря 2026)
+     зелёный сделан тёплым и приглушённым: оттенок OKLCH ≈148° вместо ≈160–167° у исходных
+     #0F4A37 / #136B45, которые выглядели холодными и «неоновыми».
+   • тёмная тема — нейтральный тёплый чёрный, зелёный в ней только акцент.
    Контраст текста проверен по WCAG AA (≥ 4,5:1), рамок полей — ≥ 3:1.
    ===================================================================== */
 
@@ -33,20 +35,18 @@
 :root {
   /* ================= Базовая палитра (примитивы) =================
      Компоненты их напрямую не используют — только через смысловые токены ниже. */
-  --green-950: #07140F;   /* фон тёмной темы */
-  --green-900: #0A1F17;   /* почти чёрный зелёный: меню, нижняя панель */
-  --green-850: #0E1E17;
-  --green-800: #0F4A37;   /* глубокий зелёный — главный цвет бренда */
-  --green-700: #136B45;   /* второй зелёный: ссылки, фокус, волны */
-  --green-600: #1E7B52;
-  --green-300: #8CC9A6;
-  --green-200: #BFD8C6;
-  --green-100: #DDEADF;
+  --green-900: #111D14;   /* почти чёрный зелёный: меню и нижняя панель в светлой теме */
+  --green-800: #27492E;   /* глубокий зелёный — главный цвет бренда */
+  --green-700: #3D6643;   /* второй зелёный: ссылки, фокус, волны */
+  --green-600: #476F49;
+  --green-300: #AAC8A5;
+  --green-200: #C8D8C3;
+  --green-100: #E3EBDD;
 
-  --sage-500: #7F9585;
-  --sage-400: #A9BBAF;
-  --sage-300: #C6D4C8;
-  --sage-200: #D9E3D8;
+  --sage-500: #859483;
+  --sage-400: #AEBCAA;
+  --sage-300: #C8D4C4;
+  --sage-200: #DBE3D7;
 
   --cream-50: #FFFDF8;
   --cream-100: #F8F5EE;
@@ -54,12 +54,23 @@
   --cream-300: #EEEAE1;
   --cream-400: #E0DACB;
 
-  --ink-900: #0E211A;
-  --ink-600: #4F6057;
-  --ink-500: #7C8981;
-  --ink-400: #858F88;
+  --ink-900: #151E17;
+  --ink-600: #535E54;
+  --ink-500: #7C877C;   /* значки и рамка поля: ≥ 3:1 к фону, карточке и тихой подложке */
 
-  --ok-700: #2A6E4C;   --ok-100: #DEEBDF;
+  /* «ночь» — нейтральный тёплый чёрный для тёмной темы: зелёный в ней только акцент, не фон */
+  --night-950: #0A0A09;   /* фон */
+  --night-900: #121211;   /* меню, нижняя панель */
+  --night-850: #181817;   /* карточки, блок «Сегодня» */
+  --night-800: #20201E;   /* тихая подложка */
+  --night-750: #262624;   /* плитки «Сегодня», уведомления */
+  --night-700: #2C2C2A;   /* разделители */
+  --night-500: #6E6E69;   /* рамка поля */
+  --night-400: #7A7974;   /* значки, неактивное */
+  --night-300: #A8A7A1;   /* вторичный текст */
+  --night-100: #EDEBE5;   /* текст */
+
+  --ok-700: #486B46;   --ok-100: #DEEADA;
   --warn-700: #775A14; --warn-100: #F1E6C9;
   --bad-700: #A8433B;  --bad-100: #F3DDD8;
   --info-700: #3D6A80; --info-100: #DCE7EC;
@@ -69,7 +80,7 @@
   --card: var(--cream-50);           /* карточки, списки, поля */
   --card-2: var(--cream-300);        /* тихая подложка: сегменты, плашки, наведение */
   --line: var(--cream-400);          /* разделители (декоративные) */
-  --line-strong: var(--ink-400);     /* рамка поля ввода: ≥ 3:1 к фону */
+  --line-strong: var(--ink-500);     /* рамка поля ввода: ≥ 3:1 к фону */
   --text: var(--ink-900);
   --muted: var(--ink-600);           /* вторичный текст: ≥ 4,5:1 */
   --faint: var(--ink-500);           /* только значки и неактивное: ≥ 3:1 */
@@ -84,7 +95,7 @@
   --amber: var(--warn-700);  --amber-soft: var(--warn-100);   /* внимание, скоро оплата */
   --red: var(--bad-700);     --red-soft: var(--bad-100);      /* долг, просрочено, удалить */
   --info: var(--info-700);   --info-soft: var(--info-100);    /* заморозка */
-  --on-status: #FFFFFF;      /* текст на сплошном статусном цвете (счётчики) */
+  --danger: var(--bad-700);  --danger-ink: #FFFFFF;      /* сплошная заливка: «Удалить», счётчики, ошибка */
 
   --wa: var(--accent-soft);  --wa-ink: var(--green-800);      /* кнопка WhatsApp — тональная, без «ядовитого» зелёного */
 
@@ -94,16 +105,19 @@
   --nav-text-on: var(--cream-200);
   --nav-active: rgba(243, 240, 232, .12);
   --nav-line: rgba(243, 240, 232, .10);
-  --nav-wave-1: #0E3527;             /* волны внизу меню на компьютере */
-  --nav-wave-2: #0C2B20;
+  --nav-wave-1: #1B2C1F;             /* волны внизу меню на компьютере */
+  --nav-wave-2: #162519;
   --hero-bg: var(--green-800);
   --hero-ink: var(--cream-200);
   --hero-tile: var(--cream-200);
   --hero-tile-ink: var(--ink-900);
-  --hero-tile-accent: var(--green-800);  /* зелёный текст на кремовой плитке — одинаков в обеих темах */
   --hero-tile-bad: var(--bad-700);
+  --nav-cta: var(--cream-200);       /* кнопка «Новый пробный» в меню */
+  --nav-cta-ink: var(--green-800);
+  --nav-logo-ink: var(--cream-200);  /* знак в меню — вариант «на тёмном» из брендбука */
+  --nav-logo-fill: var(--green-800);
   --wave-1: var(--green-700);        /* дальняя волна */
-  --wave-2: #0B3B2B;                 /* ближняя волна */
+  --wave-2: #1C3723;                 /* ближняя волна */
   --logo-ink: var(--green-800);      /* знак: контур и рёбра */
   --logo-fill: var(--sage-200);      /* знак: заливка забрала */
 
@@ -112,17 +126,17 @@
   --s-won: var(--green-800);
 
   /* стекло и затемнение (используются в motion.css) */
-  --scrim: rgba(7, 20, 15, .40);
+  --scrim: rgba(17, 29, 20, .40);
   --glass: color-mix(in srgb, var(--bg) 78%, transparent);
   --toast-bg: var(--green-900);
   --toast-ink: var(--cream-200);
   --toast-link: var(--green-300);
-  --selection: rgba(19, 107, 69, .22);
+  --selection: rgba(61, 102, 67, .22);
 
   /* тени: мягкие, с зелёным оттенком */
-  --shadow: 0 1px 0 rgba(14, 33, 26, .03), 0 1px 3px rgba(14, 33, 26, .05);
-  --shadow-2: 0 12px 32px -12px rgba(10, 31, 23, .32), 0 2px 6px rgba(10, 31, 23, .06);
-  --shadow-3: -18px 0 48px -18px rgba(10, 31, 23, .30);
+  --shadow: 0 1px 0 rgba(21, 30, 23, .03), 0 1px 3px rgba(21, 30, 23, .05);
+  --shadow-2: 0 12px 32px -12px rgba(17, 29, 20, .32), 0 2px 6px rgba(17, 29, 20, .06);
+  --shadow-3: -18px 0 48px -18px rgba(17, 29, 20, .30);
 
   /* ================= Типографика ================= */
   --font: "Gros Ventre", "Espada KG", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -171,54 +185,110 @@
   color-scheme: light;
 }
 
-/* ================= Тёмная тема ================= */
+/* ================= Тёмная тема =================
+   Нейтральный чёрный, зелёный — только акцент. Два блока ниже должны совпадать:
+   первый — по настройке системы, второй — принудительно (переключатель на витрине ds.html). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: var(--green-950);
-    --card: var(--green-850);
-    --card-2: #14281F;
-    --line: #1F382C;
-    --line-strong: #5E7569;
-    --text: #ECE9E0;
-    --muted: #A3B3A9;
-    --faint: #6F8378;
-    --accent: var(--green-200);
-    --accent-ink: var(--green-950);
-    --accent-soft: #183A2C;
+    --bg: var(--night-950);
+    --card: var(--night-850);
+    --card-2: var(--night-800);
+    --line: var(--night-700);
+    --line-strong: var(--night-500);
+    --text: var(--night-100);
+    --muted: var(--night-300);
+    --faint: var(--night-400);
+    --accent: var(--green-600);          /* зелёный — только кнопки, выбранное, ссылки и волны */
+    --accent-ink: var(--cream-100);
+    --accent-soft: #1A261C;
     --link: var(--green-300);
     --focus: var(--green-300);
-    --green: #8FCBA8;  --green-soft: #16352A;
-    --amber: #D8BA72;  --amber-soft: #352B15;
-    --red: #E8998F;    --red-soft: #3B1E1B;
-    --info: #93BDD2;   --info-soft: #172F3B;
-    --on-status: var(--green-950);
-    --wa: var(--accent-soft);  --wa-ink: var(--green-200);
-    --nav-bg: #0A1A13;
-    --hero-bg: var(--green-800);
-    --wave-2: #0A3324;
-    --logo-ink: var(--green-200);
+    --green: #A9C8A4;  --green-soft: #1A231A;
+    --amber: #D8BA72;  --amber-soft: #2A2415;
+    --red: #E8998F;    --red-soft: #2F1D1B;
+    --info: #93BDD2;   --info-soft: #152229;
+    --danger: #B04A41;  --danger-ink: var(--cream-100);
+    --wa: var(--accent-soft);  --wa-ink: var(--green-300);
+    --nav-bg: var(--night-900);
+    --nav-text: var(--night-300);
+    --nav-text-on: var(--night-100);
+    --nav-active: rgba(237, 235, 229, .08);
+    --nav-line: rgba(237, 235, 229, .08);
+    --nav-wave-1: #203022;
+    --nav-wave-2: #1A271B;
+    --nav-cta: var(--accent);
+    --nav-cta-ink: var(--accent-ink);
+    --hero-bg: var(--night-850);
+    --hero-ink: var(--night-100);
+    --hero-tile: var(--night-750);
+    --hero-tile-ink: var(--night-100);
+    --hero-tile-bad: #E8998F;
+    --wave-1: #243C28;
+    --wave-2: #1D2E1F;
+    --logo-ink: var(--cream-200);
     --logo-fill: var(--green-800);
     --s-trial: #D8BA72;
     --s-won: var(--green-300);
-    --scrim: rgba(0, 0, 0, .5);
-    --toast-bg: #183A2C;
-    --selection: rgba(140, 201, 166, .3);
+    --scrim: rgba(0, 0, 0, .6);
+    --toast-bg: var(--night-750);
+    --toast-ink: var(--night-100);
+    --toast-link: var(--green-300);
+    --selection: rgba(170, 200, 165, .28);
     --shadow: none;
-    --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .6);
-    --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .6);
+    --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .7);
+    --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .7);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: var(--green-950); --card: var(--green-850); --card-2: #14281F; --line: #1F382C; --line-strong: #5E7569;
-  --text: #ECE9E0; --muted: #A3B3A9; --faint: #6F8378; --accent: var(--green-200); --accent-ink: var(--green-950);
-  --accent-soft: #183A2C; --link: var(--green-300); --focus: var(--green-300);
-  --green: #8FCBA8; --green-soft: #16352A; --amber: #D8BA72; --amber-soft: #352B15; --red: #E8998F; --red-soft: #3B1E1B;
-  --info: #93BDD2; --info-soft: #172F3B; --on-status: var(--green-950); --wa: var(--accent-soft); --wa-ink: var(--green-200);
-  --nav-bg: #0A1A13; --wave-2: #0A3324; --logo-ink: var(--green-200); --logo-fill: var(--green-800);
-  --s-trial: #D8BA72; --s-won: var(--green-300); --scrim: rgba(0, 0, 0, .5); --toast-bg: #183A2C;
-  --selection: rgba(140, 201, 166, .3); --shadow: none; --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .6);
-  --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .6); color-scheme: dark;
+  --bg: var(--night-950);
+  --card: var(--night-850);
+  --card-2: var(--night-800);
+  --line: var(--night-700);
+  --line-strong: var(--night-500);
+  --text: var(--night-100);
+  --muted: var(--night-300);
+  --faint: var(--night-400);
+  --accent: var(--green-600);          /* зелёный — только кнопки, выбранное, ссылки и волны */
+  --accent-ink: var(--cream-100);
+  --accent-soft: #1A261C;
+  --link: var(--green-300);
+  --focus: var(--green-300);
+  --green: #A9C8A4;  --green-soft: #1A231A;
+  --amber: #D8BA72;  --amber-soft: #2A2415;
+  --red: #E8998F;    --red-soft: #2F1D1B;
+  --info: #93BDD2;   --info-soft: #152229;
+  --danger: #B04A41;  --danger-ink: var(--cream-100);
+  --wa: var(--accent-soft);  --wa-ink: var(--green-300);
+  --nav-bg: var(--night-900);
+  --nav-text: var(--night-300);
+  --nav-text-on: var(--night-100);
+  --nav-active: rgba(237, 235, 229, .08);
+  --nav-line: rgba(237, 235, 229, .08);
+  --nav-wave-1: #203022;
+  --nav-wave-2: #1A271B;
+  --nav-cta: var(--accent);
+  --nav-cta-ink: var(--accent-ink);
+  --hero-bg: var(--night-850);
+  --hero-ink: var(--night-100);
+  --hero-tile: var(--night-750);
+  --hero-tile-ink: var(--night-100);
+  --hero-tile-bad: #E8998F;
+  --wave-1: #243C28;
+  --wave-2: #1D2E1F;
+  --logo-ink: var(--cream-200);
+  --logo-fill: var(--green-800);
+  --s-trial: #D8BA72;
+  --s-won: var(--green-300);
+  --scrim: rgba(0, 0, 0, .6);
+  --toast-bg: var(--night-750);
+  --toast-ink: var(--night-100);
+  --toast-link: var(--green-300);
+  --selection: rgba(170, 200, 165, .28);
+  --shadow: none;
+  --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .7);
+  --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .7);
+  color-scheme: dark;
 }
 
 /* ================= Размеры по устройствам ================= */
