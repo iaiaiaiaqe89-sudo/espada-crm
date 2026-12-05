@@ -202,7 +202,7 @@ const Demo = (() => {
         if (h >= 15 && h < 20) {
           const k = (seedN + h) % 5;
           if (k === 0) status = 'free';
-          else if (k === 1 || k === 3) { status = 'group'; type = 'Гр. есть места'; who = k === 1 ? '3 чел.: Айдана 8 кл, Эмир 8 кл, Атай 9 кл' : '2 чел.: Сауле 6 кл, Нурай 5 кл'; }
+          else if (k === 1 || k === 3) { status = 'group'; type = 'Гр. есть места'; who = k === 1 ? '3 чел.: Айдана (8 кл, офлайн), Эмир (8 кл, офлайн), Атай (9 кл, офлайн)' : '2 чел.: Сауле (6 кл, онлайн), Нурай (5 кл, онлайн)'; }
           else if (k === 2) { status = 'busy'; type = 'Гр. полная'; who = '7 чел.: …'; }
           else { status = 'busy'; type = 'Инд'; who = '1 чел.: …'; }
         }
@@ -357,7 +357,8 @@ const Demo = (() => {
   const dowOf = (s) => new Date(s + 'T12:00').getDay();
   /** Пересчёт того, что в «Базе» делают формулы: долг, следующая оплата, статус, ЗП за неделю. */
   function calc(c, s) {
-    s.debt = Math.max(0, (s.price || 0) - (s.paid || 0));
+    const free = s.status === 'Бесплатно / бартер';
+    s.debt = free ? 0 : Math.max(0, (s.price || 0) - (s.paid || 0));
     const w = PATTERNS[s.days] || [];
     s.next = ''; s.nextText = '';
     if (s.payDate && s.days) {
@@ -366,13 +367,13 @@ const Demo = (() => {
       for (let i = 0; i < 400; i++) { cnt += w[dowOf(d)] || 0; if (cnt >= need) { s.next = d; break; } d = addD(d, 1); }
     }
     const t = day(0);
-    s.payStatus = s.status === 'Выбыл' ? '—' : s.status === 'Заморозка' ? 'Заморозка' : s.debt > 0 ? 'Долг' : !s.payDate ? 'Укажи дату оплаты'
+    s.payStatus = s.status === 'Выбыл' ? '—' : s.status === 'Заморозка' ? 'Заморозка' : free ? 'Бесплатно' : s.debt > 0 ? 'Долг' : !s.payDate ? 'Укажи дату оплаты'
       : !s.days ? 'Укажи дни занятий' : s.next < t ? 'Закончился' : (new Date(s.next) - new Date(t)) / 864e5 <= 2 ? 'Продлить' : 'Оплачено';
     s.zpLessons = 0;
-    if (s.status === 'Учится' && s.paid > 0 && s.next) {
+    if ((s.status === 'Учится' && s.paid > 0 && s.next) || (free && s.freeZp)) {
       for (let i = 0; i < 6; i++) {
         const d = addD(ws(), i);
-        if (d < s.next && d <= t && !c.freezes.some((f) => f.d === d && f.n === s.name)) s.zpLessons += w[dowOf(d)] || 0;
+        if ((free || d < s.next) && d <= t && !c.freezes.some((f) => f.d === d && f.n === s.name)) s.zpLessons += w[dowOf(d)] || 0;
       }
     }
     s.zp = s.zpLessons * (RATES[s.format] || 0);
@@ -422,7 +423,7 @@ const Demo = (() => {
     const lessons = list.reduce((n, s) => n + s.zpLessons, 0);
     const accrued = list.reduce((n, s) => n + s.zp, 0);
     return { week: 'Эта неделя', from: ws(), scheme: 'За уроки', lessons, payments: 0, accrued, trials: 200, correction: (c.corr || {}).amount || 0, total: accrued + 200 + ((c.corr || {}).amount || 0), comment: (c.corr || {}).comment || '',
-      rates: [['Группа', '200'], ['Пара', '540'], ['Инд', '400'], ['% от оплат', '40%'], ['За запись с пробного', '200']],
+      rates: [['Группа', '200'], ['Пара', '40%'], ['Инд', '400'], ['% от оплат', '40%'], ['За запись с пробного', '200']],
       journal: [{ date: day(-((new Date().getDay() || 7))), week: addD(ws(), -7), sum: 5400, comment: '' }, { date: addD(ws(), -8), week: addD(ws(), -14), sum: 6200, comment: 'с заменой' }] };
   }
   const tKey = (t) => [t.date, t.time, norm(t.phone) || t.name, t.teacher].join('|');
@@ -441,7 +442,7 @@ const Demo = (() => {
     return s;
   };
   const META = () => ({ days: Object.keys(PATTERNS), patterns: PATTERNS, prices: { 'Группа': 6000, 'Пара': 8000, 'Инд': 12000 }, formats: ['Группа', 'Пара', 'Инд'],
-    statuses: ['Учится', 'Заморозка', 'Выбыл'], types: ['Гр. есть места', 'Гр. полная', 'Пара', 'Инд', 'Свободно', 'Не работает'],
+    statuses: ['Учится', 'Заморозка', 'Выбыл', 'Бесплатно / бартер'], types: ['Гр. есть места', 'Гр. полная', 'Пара', 'Инд', 'Свободно', 'Не работает'],
     from: ['выходной', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'],
     to: ['11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'] });
   Object.assign(A, {
@@ -473,7 +474,8 @@ const Demo = (() => {
       const v = r.student;
       const num = (x) => (x === '' || x == null ? 0 : Number(x));
       const vals = { name: v.name, phone: v.phone, grade: v.grade, format: v.format, onl: v.onl, days: v.days, time: v.time, price: num(v.price),
-        paid: num(v.paid), payDate: v.payDate || '', freezes: num(v.freezes), status: v.status || 'Учится', comment: v.comment || '', lessons: v.lessons || '' };
+        paid: num(v.paid), payDate: v.payDate || '', freezes: num(v.freezes), status: v.status || 'Учится', comment: v.comment || '', lessons: v.lessons || '',
+        freeZp: v.status === 'Бесплатно / бартер' && (v.freeZp === true || v.freeZp === 'true') };
       if (v.row) {
         const cur = studentOf(c, v);
         // дату оплаты сдвинули вперёд, заморозки не трогали — новая оплата, старые заморозки слетают

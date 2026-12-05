@@ -256,6 +256,7 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
 .slot .tr { color: var(--amber); font-weight: var(--fw-regular); }
 .slot .seats { color: var(--link); }
 .slot .seats.full { color: var(--red); }
+.slot .seats.warn { color: var(--amber); }
 /* «Свободные места сегодня»: те же плитки часов, в строку */
 .seat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .seat-chips .slot { min-height: 48px; min-width: 84px; padding: 6px 10px; }

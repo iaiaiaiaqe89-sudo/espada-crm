@@ -231,7 +231,10 @@ function stSheet(teacher, name, row) {
     </div>
     ${quick}
     <section class="section"><div class="section-h"><h2>Статус</h2></div>
-      <div class="seg t-status">${(ctx.meta.statuses || ST_STATUSES).map((v) => `<button type="button" class="chip-btn ${s.status === v ? 'on' : ''}" data-act="tStatus" ${key} data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div></section>
+      <div class="seg t-status">${(ctx.meta.statuses || ST_STATUSES).map((v) => `<button type="button" class="chip-btn ${s.status === v ? 'on' : ''}" data-act="tStatus" ${key} data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+      ${s.status !== ST_FREE ? '' : ctx.mgr ? `<p class="hint">ЗП преподавателю за этого ученика</p>
+      <div class="seg t-status">${[['1', 'Да'], ['', 'Нет']].map(([v, l]) => `<button type="button" class="chip-btn ${!!s.freeZp === !!v ? 'on' : ''}" data-act="tFreeZp" ${key} data-v="${v}">${l}</button>`).join('')}</div>`
+        : `<p class="hint">ЗП за этого ученика: ${s.freeZp ? 'да' : 'нет'} — отмечает менеджер</p>`}</section>
     <section class="section"><div class="section-h"><h2>Оплата</h2>${tPayPill(s)}</div><div class="list kv">
       <div class="k">Цена абонемента</div><div>${s.price ? som(s.price) + '' : '—'}</div>
       <div class="k">Оплачено</div><div>${som(s.paid)}${s.debt > 0 ? ` · <span style="color:var(--red)">долг ${money(s.debt)}</span>` : ''}</div>
@@ -309,7 +312,7 @@ function stFiltered() {
     if (q) {
       const hit = s.name.toLowerCase().includes(q) || (qd.length >= 3 && normPhone(s.phone).includes(qd.replace(/^0/, '')));
       if (!hit) return false;
-    } else if (SM.filter === 'live' && s.status !== 'Учится') return false;
+    } else if (SM.filter === 'live' && !stStudying(s)) return false;
     if (!q && SM.filter === 'due' && !stDue(s)) return false;
     if (!q && SM.filter === 'frozen' && s.status !== 'Заморозка') return false;
     if (!q && SM.filter === 'gone' && s.status !== 'Выбыл') return false;
@@ -356,7 +359,7 @@ function viewStudents() {
   const teachers = (SM.meta && SM.meta.teachers) || [...new Set(all.map((s) => s.teacher))];
   const counts = (t) => all.filter((s) => s.teacher === t && s.status !== 'Выбыл').length;
   return `<div class="hello">
-      ${stat(all.filter((s) => s.status === 'Учится').length, ['учится', 'учатся', 'учатся'], 'live')}
+      ${stat(all.filter(stStudying).length, ['учится', 'учатся', 'учатся'], 'live')}
       ${stat(due.length, ['оплата', 'оплаты', 'оплат'], 'due', due.length)}
       ${stat(money(debt), 'долг, сом', 'due', debt, 'sm')}
       ${stat(frozen.length, 'заморозка', 'frozen')}

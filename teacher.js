@@ -9,7 +9,10 @@
 const T_TABS = ['tday', 'ttrial', 'tstud', 'tzp', 'tmore'];
 const T_TITLES = { tday: 'Расписание', ttrial: 'Пробные', tstud: 'Ученики', tzp: 'Зарплата', tmore: 'Ещё' };
 const T_TAB_IC = { tday: 'today', ttrial: 'trial', tstud: 'users', tzp: 'wallet', tmore: 'more' };
-const T_PAY = { 'Оплачено': 'green', 'Продлить': 'amber', 'Закончился': 'red', 'Долг': 'red', 'Заморозка': 'accent' };
+const T_PAY = { 'Оплачено': 'green', 'Продлить': 'amber', 'Закончился': 'red', 'Долг': 'red', 'Заморозка': 'accent', 'Бесплатно': 'accent' };
+/** Ученик занимается без оплаты (решение 6 декабря). ЗП преподавателю за него — по галочке, её ставит менеджер. */
+const ST_FREE = 'Бесплатно / бартер';
+const stStudying = (s) => s.status === 'Учится' || s.status === ST_FREE;
 const T_HOURS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
 const TS = { day: '', gone: false, q: '' };
 
@@ -124,7 +127,7 @@ function tViewDay() {
 
   const dow = parseD(day).getDay();
   const h = S.d.grid && (S.d.grid.hours || []).find((x) => x.dow === dow);
-  const hours = !dow ? 'выходной' : h && h.off ? 'выходной' : h && (h.from || h.to) ? `${h.from || '9:00'}–${h.to || '21:00'}` : 'весь день';
+  const hours = !dow ? 'выходной' : h && h.off ? 'выходной' : h && (h.from || h.to) ? `${h.from || '9:00'}–${h.to || '21:00'}` : 'часы не заданы';
   const edit = dow && S.d.grid && !S.d.grid.missing
     ? `<button class="link" data-act="tGrid" data-v="${dow}">${ic('clock', 2)}${esc(hours)}</button>` : `<span class="count">${esc(hours)}</span>`;
   const items = [...lessons.map((l) => ({ time: l.time, html: tLessonCard(day, l) })), ...trials.map((x) => ({ time: x.time, html: tTrialCard(x) }))]
@@ -244,7 +247,9 @@ function tViewTrials() {
 
 function tStudentRow(s) {
   const fz = (S.d.freezes || []).filter((f) => f.n === s.name && f.d >= todayS()).length;
-  const rest = [s.next && s.payStatus !== '—' ? 'до ' + tLong(s.next) : s.nextText, s.freezes ? `заморозок: ${s.freezes}` : '',
+  const free = s.status === ST_FREE;
+  const rest = [free ? (s.freeZp ? 'ЗП преподавателю: да' : 'ЗП преподавателю: нет') : s.next && s.payStatus !== '—' ? 'до ' + tLong(s.next) : s.nextText,
+    s.freezes ? `заморозок: ${s.freezes}` : '',
     fz ? `❄ впереди ${fz}` : ''].filter(Boolean).map(esc).join(' · ');
   return `<div class="row tap" data-act="tStud" data-name="${esc(s.name)}" data-row="${s.row}">
     <div class="ava-s" aria-hidden="true">${esc(s.name.trim()[0] || '?')}</div>
@@ -284,7 +289,7 @@ function tStudList() {
     return tSec('Найдено', found.length || null, found.length ? list(found, '') : `<div class="list">${emptyState(`Никого не нашлось по «${TS.q.trim()}»`, 'search')}</div>`);
   }
   const all = (S.d.students || []).slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  const act = all.filter((s) => s.status === 'Учится');
+  const act = all.filter(stStudying);
   const frozen = all.filter((s) => s.status === 'Заморозка');
   const gone = all.filter((s) => s.status === 'Выбыл');
   const live = act.concat(frozen);
@@ -315,7 +320,7 @@ function tViewZp() {
     const rates = (z.rates || []).filter(([k]) => (perLesson ? ['Группа', 'Пара', 'Инд'].includes(k) : k === '% от оплат') || /пробн/i.test(k));
     body += '<div class="t-cols t-flip"><div>' + tSec('Как считается', null, `<div class="list kv">
       <div class="k">Схема</div><div>${esc(z.scheme || '—')}</div>
-      ${rates.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}${/%/.test(v) ? '' : '\u00a0сом'}</div>`).join('')}
+      ${rates.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}${/%/.test(v) ? (k === 'Пара' ? ' от цены занятия' : '') : '\u00a0сом'}</div>`).join('')}
       <div class="k">Начислено за пробные</div><div>${som(z.trials)}</div>
     </div>`);
     body += tSec('Корректировка', null, `<div class="list"><button class="row t-hour" data-act="tCorr">
@@ -389,7 +394,7 @@ function tViewMore() {
 const tPayload = (s, patch = {}) => ({
   row: s.row, orig: s.name, name: s.name, phone: s.phone, grade: s.grade, format: s.format, onl: s.onl, days: s.days, time: s.time,
   price: s.price || '', paid: s.paid || '', payDate: s.payDate, freezes: s.freezes || '', status: s.status, comment: s.comment,
-  lessons: /^\d+$/.test(String(s.lessons)) ? s.lessons : '', ...patch,
+  lessons: /^\d+$/.test(String(s.lessons)) ? s.lessons : '', freeZp: !!s.freeZp, ...patch,
 });
 const tFind = (el) => stFind(el); // карточка общая с менеджером (students.js)
 
@@ -413,7 +418,8 @@ function tOpenForm(s, pre) {
       <div class="field"><label for="tf-date">Дата оплаты</label><input class="input" id="tf-date" name="payDate" type="date" value="${esc(v.payDate || '')}"></div>
       <div class="field"><label for="tf-fr">Заморозки, занятий</label><input class="input" id="tf-fr" name="freezes" type="number" inputmode="numeric" min="0" max="36" value="${esc(v.freezes || '')}" placeholder="0"></div>
       <div class="field"><label for="tf-les">Занятий в абонементе</label><input class="input" id="tf-les" name="lessons" type="number" inputmode="numeric" value="${esc(/^\d+$/.test(String(v.lessons || '')) ? v.lessons : '')}" placeholder="12"></div>
-      <div class="field"><span class="lbl">Статус</span><div class="seg">${radios('status', m.statuses, v.status || 'Учится')}</div></div>
+      <div class="field"><span class="lbl">Статус</span><div class="seg">${radios('status', m.statuses, v.status || 'Учится')}</div>
+        ${ctx.mgr ? `<label class="check-row" id="tf-zp" style="${v.status === ST_FREE ? '' : 'display:none'}"><input type="checkbox" name="freeZp" ${v.freeZp ? 'checked' : ''}><span>Преподаватель получает ЗП за этого ученика</span></label>` : ''}</div>
       <div class="field"><label for="tf-comment">Комментарий</label><input class="input" id="tf-comment" name="comment" value="${esc(v.comment || '')}" placeholder="Необязательно"></div>
       <p class="hint">${ctx.mgr ? `Изменения сразу запишутся в строку на листе «${esc(ctx.teacher)}» в «Базе учеников».` : s ? 'Изменения сразу запишутся в вашу строку в «Базе учеников».' : 'Ученик появится в «Базе учеников» и в вашем расписании в течение минуты. Менеджер получит сообщение.'}</p>
       <div class="sheet-foot"><button class="btn primary lg" type="submit">${s ? 'Сохранить' : 'Добавить в Базу'}</button></div>
@@ -433,6 +439,7 @@ function tOpenForm(s, pre) {
             toast('Новая дата оплаты — старые заморозки обнулены');
           }
         }
+        if (e.target.name === 'status' && $('#tf-zp', f)) $('#tf-zp', f).style.display = e.target.value === ST_FREE ? '' : 'none';
         if (e.target.name === 'format' && !priceTouched) {
           price.value = m.prices[e.target.value] || '';
           if (!paidTouched) paid.value = price.value;
@@ -444,6 +451,7 @@ function tOpenForm(s, pre) {
         if (!x.name.trim()) return toast('Укажите имя', { err: true });
         if (!x.days || !x.time) return toast('Выберите дни и время — без них ученик не попадёт в расписание', { err: true });
         const student = { ...(s ? tPayload(s) : {}), ...x, name: x.name.trim(), grade: x.grade.trim(), comment: x.comment.trim() };
+        student.freeZp = x.status === ST_FREE && (f.elements.freeZp ? f.elements.freeZp.checked : !!(s && s.freeZp));
         const b = $('button[type=submit]', f);
         b.disabled = true; b.textContent = 'Записываю в Базу…';
         bgSave(sh, s ? 'Сохраняю…' : 'Добавляю в Базу…');
@@ -878,7 +886,22 @@ const T_ACT = {
     if (!s || s.status === v) return;
     const go = () => tSaveStudent(s, { status: v }, `${s.name}: ${v.toLowerCase()}`);
     if (v === 'Выбыл') confirmSheet({ title: `${esc(s.name)}: статус «Выбыл»?`, text: 'Строка в «Базе» станет серой, ученик пропадёт из расписания и сводки. Вернуть можно здесь же, статусом «Учится».', ok: 'Да, «Выбыл»', onOk: go });
-    else go();
+    else if (v === ST_FREE) {
+      const mgr = stCtx(s.teacher).mgr;
+      confirmSheet({
+        title: `${s.name}: бесплатно / бартер?`,
+        text: 'Ученик занимается без оплаты: долга и напоминаний об оплате не будет, в «Сумму абонементов» он не входит. Место в группе занимает.'
+          + (mgr ? '' : '<br>Получаете ли вы за него ЗП, отмечает менеджер.'),
+        checkbox: mgr ? { label: 'Преподаватель получает ЗП за этого ученика', checked: !!s.freeZp } : null,
+        ok: 'Сохранить', okClass: 'primary',
+        onOk: (zp) => tSaveStudent(s, mgr ? { status: v, freeZp: zp } : { status: v }, `${s.name}: бесплатно / бартер`),
+      });
+    } else go();
+  },
+  tFreeZp(el) {
+    const s = tFind(el);
+    const v = el.dataset.v === '1';
+    if (s && !!s.freeZp !== v) tSaveStudent(s, { freeZp: v }, v ? 'ЗП преподавателю за ученика: да' : 'ЗП преподавателю за ученика: нет');
   },
   tFrCount(el) {
     const s = tFind(el);

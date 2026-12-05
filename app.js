@@ -1618,6 +1618,7 @@ function slotsFrom(vals, teacher, date) {
   const col = 1 + (dow - 1) * 2;
   const from = cell(0, col), to = cell(0, col + 1);
   const dayOff = from === 'выходной';
+  const noHours = !dayOff && !from && !to; // часы на этот день не заданы совсем — день нерабочий (решение 6 декабря)
   const fromH = from && !dayOff ? parseInt(from, 10) : 9;
   const toH = to ? parseInt(to, 10) : 21;
   const trials = (GR.trials || S.d.trials || []).filter((t) => t.teacher === teacher && t.date === date && t.result !== 'Перенос');
@@ -1627,7 +1628,7 @@ function slotsFrom(vals, teacher, date) {
     const type = cell(r, col), who = cell(r, col + 1);
     const time = String(h).padStart(2, '0') + ':00';
     let status;
-    if (dayOff || h < fromH || h >= toH || type === 'Не работает') status = 'off';
+    if (dayOff || noHours || h < fromH || h >= toH || type === 'Не работает') status = 'off';
     else if (!type || type === 'Свободно') status = who ? 'group' : 'free';
     else if (type === 'Гр. есть места') status = 'group';
     else status = 'busy';
@@ -1636,7 +1637,64 @@ function slotsFrom(vals, teacher, date) {
       trials: trials.filter((t) => t.time === time).map((t) => (t.name || 'без имени') + (t.grade ? ' (' + t.grade + ')' : '')),
     });
   }
-  return { date, dayOff, slots };
+  return { date, dayOff: dayOff || noHours, noHours, slots };
+}
+
+/* ---------- Проверка часа перед записью: полная группа, «Пара»/«Инд», другой формат, другой класс ---------- */
+/** Кто уже в часе: форматы и классы учеников из ячейки расписания («Имя (5 кл, офлайн)») и пробных на этот день. */
+function slotPeople(s, teacher, date, selfRow) {
+  const ppl = tParseWho(s.who).map((p) => ({ fmt: p.fmt, grade: parseInt(p.grade, 10) || 0 }));
+  (GR.trials || S.d.trials || []).filter((t) => t.teacher === teacher && t.date === date && t.time === s.time && t.result !== 'Перенос' && t.row !== selfRow)
+    .forEach((t) => ppl.push({ fmt: String(t.format || '').toLowerCase(), grade: parseInt(t.grade, 10) || 0 }));
+  return ppl;
+}
+/** Чем ученики другого формата отличаются: «офлайн» / «онлайн»; '' — все того же формата или формат не подписан. */
+function otherFmt(ppl, fmt) {
+  fmt = String(fmt || '').toLowerCase();
+  const other = ppl.filter((p) => p.fmt && p.fmt !== fmt);
+  return fmt && other.length ? other[0].fmt : '';
+}
+const GRADE_GAP = 3;
+/** Ребёнок не подходит группе по классу: ближайший класс в группе отличается на 3 и больше (решение 6 декабря). */
+function gradeGap(ppl, grade) {
+  const x = parseInt(grade, 10); const gs = ppl.map((p) => p.grade).filter(Boolean);
+  if (!x || !gs.length || Math.min(...gs.map((g) => Math.abs(g - x))) < GRADE_GAP) return '';
+  const lo = Math.min(...gs), hi = Math.max(...gs);
+  return lo === hi ? `${lo}` : `${lo}–${hi}`;
+}
+/**
+ * Причины спросить «вы уверены?» перед записью на пробный. Ничего не запрещается.
+ * o.place — проверять занятость (полная группа, «Пара»/«Инд»): при правке без смены часа не нужно, пробный уже там.
+ */
+function slotWarnings(s, st, o = {}) {
+  const out = [];
+  if (!s || s.status === 'off') return out;
+  if (o.place !== false) {
+    if (isGroupSlot(s)) {
+      const z = seatsOf(s);
+      if (z.full) {
+        const who = [z.n ? `${z.n} ${plural(z.n, ['ученик', 'ученика', 'учеников'])}` : '', z.tr ? `${z.tr} ${plural(z.tr, ['пробный', 'пробных', 'пробных'])}` : ''].filter(Boolean).join(' и ');
+        out.push({ t: 'Группа полная', x: who ? `В группе уже ${who}, а максимум ${GROUP_MAX}.` : 'В расписании группа отмечена как полная.' });
+      }
+    } else if (s.status === 'busy') {
+      const n = parseInt((String(s.who || '').match(/^\s*(\d+)\s*чел/) || [])[1], 10) || 0;
+      out.push({ t: 'Час занят', x: `В это время ${s.type ? `«${s.type}»` : 'занято'}${n ? `: ${n} чел` : ''}.` });
+    }
+  }
+  const ppl = slotPeople(s, st.teacher, st.date, o.selfRow);
+  const of = otherFmt(ppl, st.format);
+  if (of) out.push({ t: 'Другой формат', x: `Здесь занимаются ${of}, а пробный — ${String(st.format).toLowerCase()}.` });
+  const gg = gradeGap(ppl, st.grade);
+  if (gg) out.push({ t: 'Другой класс', x: `В группе ${gg} кл, а ребёнок из ${parseInt(st.grade, 10)} кл.` });
+  return out;
+}
+/** Окно «вы уверены?» по списку причин. */
+function askSure(head, warns, ok, onOk, what = 'записать сюда') {
+  confirmSheet({
+    title: warns.length === 1 ? warns[0].t : 'Проверьте час',
+    text: `${esc(head)}.<br>${warns.map((w) => esc(w.x)).join('<br>')}<br>Вы уверены, что хотите ${esc(what)}?`,
+    ok, okClass: 'primary', onOk,
+  });
 }
 
 /* ---------- Места в группах ---------- */
@@ -1790,15 +1848,16 @@ function openBookTrial(opts = {}) {
           r = S.slots[k].r;
         }
         if (r.dayOff || !r.slots.some((s) => s.status !== 'off' || (isEdit && s.time === st.time))) {
-          box.innerHTML = '<div class="warnbox">В этот день преподаватель не работает</div>'; return;
+          box.innerHTML = `<div class="warnbox">${r.noHours ? 'У преподавателя не заданы часы на этот день. Их задаёт преподаватель в своём кабинете: кнопка с часами в заголовке дня.' : 'В этот день преподаватель не работает'}</div>`; return;
         }
         const label = { free: 'свободно', group: 'группа', busy: 'занято', off: 'не работает' };
         const g = (String(st.grade || '').match(/^\s*(\d+)\s*(кл)?\s*$/) || [])[1] || '';
         const hasGrade = (s) => !!g && [...String(s.who || '').matchAll(/(\d+) кл/g)].some((m) => m[1] === g);
-        box.innerHTML = `<div class="slots">${r.slots.filter((s) => s.status !== 'off' || s.time >= '14:00' || (isEdit && s.time === st.time)).map((s) => `
+        box.innerHTML = `<div class="slots">${r.slots.filter((s) => s.status !== 'off' || (isEdit && s.time === st.time)).map((s) => `
           <button type="button" class="slot ${s.status} ${s.status === 'group' && hasGrade(s) ? 'match' : ''} ${st.time === s.time ? 'sel' : ''}" data-time="${s.time}" ${s.status === 'off' && !(isEdit && s.time === st.time) ? 'disabled' : ''}>
             <b>${s.time}</b><small>${isGroupSlot(s) ? 'группа' + (s.who ? ': ' + esc(s.who.replace(/^(\d+) чел\.:.*/, '$1 чел.')) : '') : s.status === 'busy' ? esc(s.type || label.busy) + (s.who ? ': ' + esc(s.who.replace(/^(\d+) чел\.:.*/, '$1 чел.')) : '') : label[s.status]}</small>
             ${isGroupSlot(s) ? `<small class="seats ${seatsOf(s).full ? 'full' : ''}">${seatsOf(s).full ? 'мест нет' : 'ещё ' + seatsTxt(seatsOf(s).left)}</small>` : ''}
+            ${s.status !== 'off' && otherFmt(slotPeople(s, st.teacher, st.date, isEdit ? tr.row : null), st.format) ? `<small class="seats warn">здесь ${otherFmt(slotPeople(s, st.teacher, st.date, isEdit ? tr.row : null), st.format)}</small>` : ''}
             ${s.status === 'group' && hasGrade(s) ? `<small class="mt">★ есть ${esc(gr(g))}</small>` : ''}
             ${s.trials.length ? `<small class="tr">пробный: ${esc(s.trials.join(', '))}</small>` : ''}
           </button>`).join('')}</div>`;
@@ -1809,7 +1868,7 @@ function openBookTrial(opts = {}) {
         const n = e.target.name;
         if (n === 'teacher') { st.teacher = e.target.value; drawSlots(false); }
         if (n === 'date') { st.date = e.target.value; $('#f-date', p).nextElementSibling.textContent = 'Другой…'; drawSlots(false); }
-        if (n === 'format') st.format = e.target.value;
+        if (n === 'format') { st.format = e.target.value; if (st.teacher) drawSlots(true); }
         if (n === 'grade') {
           st.grade = e.target.value;
           $('#gradeHint', p).textContent = st.grade ? ` · ★ — в группе уже есть ${gr(st.grade)}` : '';
@@ -1834,17 +1893,12 @@ function openBookTrial(opts = {}) {
         const nm = $('#bt-name', p).value.trim();
         if (!ph && !nm) { toast('Укажите телефон или имя ребёнка', { err: true }); phone.focus(); return; }
         if (st.date < todayS() && !(isEdit && st.date === tr.date)) { toast('Эта дата уже прошла — выберите сегодня или позже', { err: true }); return; }
-        const same = isEdit && st.teacher === tr.teacher && st.date === tr.date && st.time === tr.time;
-        const sl = !sure && !same && (st.slots || []).find((s) => s.time === st.time);
-        if (sl && isGroupSlot(sl) && seatsOf(sl).full) {
-          const z = seatsOf(sl);
-          const who = [z.n ? `${z.n} ${plural(z.n, ['ученик', 'ученика', 'учеников'])}` : '', z.tr ? `${z.tr} ${plural(z.tr, ['пробный', 'пробных', 'пробных'])}` : ''].filter(Boolean).join(' и ');
-          confirmSheet({
-            title: 'Группа полная',
-            text: `${esc(st.teacher)}, ${esc(dayLabel(st.date))} в ${esc(st.time)}. ${who ? `В группе уже ${esc(who)}, а максимум ${GROUP_MAX}` : 'В расписании группа отмечена как полная'}. Вы уверены, что хотите записать сюда?`,
-            ok: 'Да, записать', okClass: 'primary',
-            onOk: () => book(true),
-          });
+        const moved = !isEdit || st.teacher !== tr.teacher || st.date !== tr.date || st.time !== tr.time;
+        const changed = moved || st.format !== tr.format || st.grade !== tr.grade;
+        const sl = !sure && changed && (st.slots || []).find((s) => s.time === st.time);
+        const warns = sl ? slotWarnings(sl, st, { place: moved, selfRow: isEdit ? tr.row : undefined }) : [];
+        if (warns.length) {
+          askSure(`${st.teacher}, ${dayLabel(st.date)} в ${st.time}`, warns, 'Да, записать', () => book(true));
           return;
         }
         const b = $('#bookBtn', p);
@@ -1893,6 +1947,19 @@ function openBookTrial(opts = {}) {
 }
 
 /* ---------- Добавить ученика в Базу ---------- */
+/** Есть ли в этих днях и часе ученики другого формата: «офлайн» / «онлайн» или ''. Сетки нет — не проверяем. */
+async function enrollFmtClash(teacher, days, time, onl) {
+  const g = await loadGrids();
+  if (!g || !g[teacher]) return '';
+  const dows = [...new Set((String(days).toLowerCase().match(/пн|вт|ср|чт|пт|сб/g) || []).map((d) => WD.indexOf(d)))];
+  for (const dow of dows) {
+    let d = todayS(); while (parseD(d).getDay() !== dow) d = addDays(d, 1);
+    const s = slotsFrom(g[teacher], teacher, d).slots.find((x) => x.time === time);
+    const of = s && otherFmt(tParseWho(s.who).map((p) => ({ fmt: p.fmt })), onl);
+    if (of) return of;
+  }
+  return '';
+}
 
 const HOURS = ['09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
 
@@ -1947,11 +2014,19 @@ function openEnroll(src) {
         }
         if (e.target.name === 'paidNow') $('#paidBox', sh.panel).classList.toggle('hidden', e.target.value === '0');
       });
-      const send = async (force) => {
+      const send = async (force, sure) => {
         const v = Object.fromEntries(new FormData(f).entries());
         if (!v.teacher) return toast('Выберите преподавателя', { err: true });
         if (!v.name.trim()) return toast('Укажите имя', { err: true });
         if (!v.days || !v.time) return toast('Выберите дни и время — без них ученик не попадёт в расписание', { err: true });
+        if (!sure) {
+          const of = await enrollFmtClash(v.teacher, v.days, v.time, v.onl);
+          if (of) {
+            askSure(`${v.teacher}, ${v.days} в ${v.time}`, [{ t: 'Другой формат', x: `Здесь занимаются ${of}, а ученик — ${String(v.onl).toLowerCase()}.` }],
+              'Да, добавить', () => send(force, true), 'добавить сюда');
+            return;
+          }
+        }
         const student = {
           teacher: v.teacher, name: v.name.trim(), phone: v.phone, grade: v.grade.trim(), format: v.format, onl: v.onl,
           days: v.days, time: v.time, price: v.price, comment: v.comment.trim(),
