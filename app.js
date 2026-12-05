@@ -806,7 +806,8 @@ function relayoutIndicators() {
 
 /** После каждой перерисовки: ползунки, появление, подпрыгивание изменившихся чисел, непрерывные волны. */
 function afterRender(anim) {
-  placeIndicator('tabbar', $('.tabbar'), $('.tab.on'));
+  // линза нижнего меню на ходу чуть растягивается, как капля (motion.css, lens-stretch)
+  if (placeIndicator('tabbar', $('.tabbar'), $('.tab.on'))) flash($('.tabbar > .ind'), 'stretch');
   placeIndicator('side', $('.side-nav'), $('.nav-item.on'));
   placeIndicator('tasks-seg', $('.seg-btns'), $('.seg-btns .chip.on'));
   const view = $('#view');
@@ -1294,6 +1295,34 @@ function openSpeed() {
 /* ============================== Листы (модальные окна) ============================== */
 
 const stack = [];
+/**
+ * Телефон: пока открыта шторка, экран под ней уходит назад «карточкой», как в iOS (стили — motion.css).
+ * Вызывается при каждом изменении стопки окон. У #app на это время появляется transform, поэтому меню и «+»
+ * встают в те же точки, но относительно #app. Точку берём по центру: нажатая «+» уменьшена, центр от этого не сдвигается.
+ */
+const phoneMQ = matchMedia('(max-width: 759px)');
+let stageTimer = 0;
+function stageSheets() {
+  const b = document.body, app = $('#app');
+  if (stack.length && phoneMQ.matches && !reduced()) {
+    clearTimeout(stageTimer);
+    if (!b.classList.contains('sheet-stage')) {
+      const sy = window.scrollY;
+      const top = (el) => { const r = el.getBoundingClientRect(); return sy + r.top + r.height / 2 - el.offsetHeight / 2 + 'px'; };
+      const tb = $('.tabbar', app), fab = $('.fab', app);
+      app.style.setProperty('--stage-sy', sy + 'px');
+      if (tb) app.style.setProperty('--stage-tb', top(tb));
+      if (fab) app.style.setProperty('--stage-fab', top(fab));
+      b.classList.add('sheet-stage');
+      void app.offsetWidth; // сначала карточка в масштабе 1, потом уезжает — иначе перехода не будет
+    }
+    b.classList.add('sheet-recede');
+  } else if (b.classList.contains('sheet-recede')) {
+    b.classList.remove('sheet-recede');
+    clearTimeout(stageTimer);
+    stageTimer = setTimeout(() => b.classList.remove('sheet-stage'), reduced() || !phoneMQ.matches ? 0 : 380);
+  }
+}
 function openSheet(build, opts = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap' + (opts.small ? ' small' : '');
@@ -1312,6 +1341,7 @@ function openSheet(build, opts = {}) {
   panel.addEventListener('scroll', () => panel.classList.toggle('scrolled', panel.scrollTop > 4), { passive: true });
   dragToClose(sh);
   document.body.style.overflow = 'hidden';
+  stageSheets();
   return sh;
 }
 function closeSheet(sh) {
@@ -1329,6 +1359,7 @@ function closeSheet(sh) {
   sh.panel.classList.add('closing');
   setTimeout(() => sh.wrap.remove(), reduced() ? 0 : ms + 40);
   if (!stack.length) document.body.style.overflow = '';
+  stageSheets();
   if (sh.onClose) sh.onClose();
 }
 /**
@@ -1345,6 +1376,7 @@ function bgSave(sh, msg) {
   sh.panel.classList.add('closing');
   setTimeout(() => { if (sh.bg) sh.wrap.style.display = 'none'; }, reduced() ? 0 : 260);
   if (!stack.length) document.body.style.overflow = '';
+  stageSheets();
 }
 function bgBack(sh) {
   if (!sh || !sh.bg) return;
@@ -1355,6 +1387,7 @@ function bgBack(sh) {
   $('#sheets').appendChild(sh.wrap); // поверх остальных, с анимацией появления
   stack.push(sh);
   document.body.style.overflow = 'hidden';
+  stageSheets();
 }
 
 /** Нижнее окно можно смахнуть вниз пальцем, как в iOS. */
@@ -1957,6 +1990,7 @@ const ACT = {
     if (v === S.view) { window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); return; }
     const tabs = sideList();
     const dir = tabs.indexOf(v) > tabs.indexOf(S.view) ? 'left' : 'right';
+    const fabFade = v === 'more' || S.view === 'more'; // «+» на «Ещё» прячется
     S.view = v;
     if (!S.as) lsSet(isTeacher() ? 'espada-tview' : 'espada-view', v);
     const go = (anim) => { window.scrollTo(0, 0); render({ anim }); flash($('.tab.on svg'), 'pop'); };
@@ -1964,8 +1998,9 @@ const ACT = {
       // браузер снимает старый экран, мы рисуем новый; сдвиг и растворение — в CSS (::view-transition-*)
       const root = document.documentElement, n = ++vtSeq;
       root.dataset.vt = dir;
+      if (fabFade) root.dataset.vtFab = ''; else delete root.dataset.vtFab;
       const t = document.startViewTransition(() => go('vt'));
-      t.finished.finally(() => { if (n === vtSeq) delete root.dataset.vt; }); // быстрое переключение: метку снимает последний переход
+      t.finished.finally(() => { if (n === vtSeq) { delete root.dataset.vt; delete root.dataset.vtFab; } }); // быстрое переключение: метки снимает последний переход
     } else go(dir);
   },
   speed() { openSpeed(); },

@@ -48,9 +48,6 @@
 :root[data-skin="brand"] .stat span { color: var(--hero-tile-ink); opacity: .78; }
 :root[data-skin="brand"] .stat.warn b { color: var(--hero-tile-bad); }
 
-/* ---------- Нижняя панель (телефон) ---------- */
-:root[data-skin="brand"] .tabbar { box-shadow: 0 -1px 0 var(--nav-line); }
-
 /* ---------- Компьютер: волны внизу меню, широкие плитки ---------- */
 @media (min-width: 1000px) {
   :root[data-skin="brand"] .sidebar { overflow: hidden; }

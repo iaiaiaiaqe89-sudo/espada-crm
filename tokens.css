@@ -133,6 +133,19 @@
   --toast-link: var(--green-300);
   --selection: rgba(61, 102, 67, .22);
 
+  /* «жидкое стекло» парящих слоёв: нижнее меню, «+», шапка, уведомления (motion.css) */
+  --lg-blur: blur(22px) saturate(180%);
+  --lg-nav-tint: color-mix(in srgb, var(--nav-bg) 78%, transparent);   /* при 72% подписи меню давали 4,4:1 */
+  --lg-bar-tint: color-mix(in srgb, var(--bg) 66%, transparent);       /* шапка, когда под неё уехало содержимое */
+  --lg-toast-tint: color-mix(in srgb, var(--toast-bg) 76%, transparent);
+  --lg-rim: rgba(255, 255, 255, .24);       /* блик по верхней кромке */
+  --lg-rim-soft: rgba(255, 255, 255, .10);  /* тонкая светлая кромка по контуру */
+  --lg-rim-low: rgba(0, 0, 0, .18);         /* тень по нижней кромке — стекло «толстое» */
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 50%);
+  --lg-drop: 0 14px 34px -12px rgba(17, 29, 20, .50), 0 2px 8px rgba(17, 29, 20, .14);
+  --lg-lens: rgba(243, 240, 232, .16);      /* линза под выбранной вкладкой */
+  --lg-fab-drop: 0 12px 26px -8px color-mix(in srgb, var(--accent) 75%, transparent), 0 2px 6px rgba(0, 0, 0, .14);  /* зелёное свечение под «+» */
+
   /* тени: мягкие, с зелёным оттенком */
   --shadow: 0 1px 0 rgba(21, 30, 23, .03), 0 1px 3px rgba(21, 30, 23, .05);
   --shadow-2: 0 12px 32px -12px rgba(17, 29, 20, .32), 0 2px 6px rgba(17, 29, 20, .06);
@@ -246,6 +259,14 @@
     --toast-ink: var(--night-100);
     --toast-link: var(--green-300);
     --selection: rgba(170, 200, 165, .28);
+    --lg-nav-tint: color-mix(in srgb, var(--nav-bg) 66%, transparent);
+    --lg-bar-tint: color-mix(in srgb, var(--bg) 62%, transparent);
+    --lg-rim: rgba(255, 255, 255, .16);
+    --lg-rim-soft: rgba(255, 255, 255, .08);
+    --lg-rim-low: rgba(0, 0, 0, .35);
+    --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 50%);
+    --lg-drop: 0 14px 34px -12px rgba(0, 0, 0, .8), 0 2px 8px rgba(0, 0, 0, .4);
+    --lg-lens: rgba(237, 235, 229, .13);
     --shadow: none;
     --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .7);
     --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .7);
@@ -297,6 +318,14 @@
   --toast-ink: var(--night-100);
   --toast-link: var(--green-300);
   --selection: rgba(170, 200, 165, .28);
+  --lg-nav-tint: color-mix(in srgb, var(--nav-bg) 66%, transparent);
+  --lg-bar-tint: color-mix(in srgb, var(--bg) 62%, transparent);
+  --lg-rim: rgba(255, 255, 255, .16);
+  --lg-rim-soft: rgba(255, 255, 255, .08);
+  --lg-rim-low: rgba(0, 0, 0, .35);
+  --lg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 50%);
+  --lg-drop: 0 14px 34px -12px rgba(0, 0, 0, .8), 0 2px 8px rgba(0, 0, 0, .4);
+  --lg-lens: rgba(237, 235, 229, .13);
   --shadow: none;
   --shadow-2: 0 12px 32px -12px rgba(0, 0, 0, .7);
   --shadow-3: -18px 0 48px -18px rgba(0, 0, 0, .7);

@@ -24,10 +24,14 @@ svg { display: block; }
 .topbar {
   position: sticky; top: 0; z-index: var(--z-topbar);
   padding: calc(env(safe-area-inset-top) + 10px) var(--gutter) 10px;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  -webkit-backdrop-filter: saturate(160%) blur(18px); backdrop-filter: saturate(160%) blur(18px);
+  background: transparent;
   display: flex; align-items: center; gap: 10px;
+  /* нижний край не режется линией, а растворяется — как край прокрутки в iOS */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
 }
+/* подложка шапки проявляется, когда под неё уехало содержимое (стекло — в motion.css) */
+.topbar::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--bg); opacity: 0; }
+body.scrolled .topbar::before { opacity: 1; }
 .topbar h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); margin: 0; font-weight: var(--fw-regular); letter-spacing: var(--tracking-tight); flex: 1; }
 .topbar .sub { font-size: var(--fs-caption); color: var(--muted); font-weight: var(--fw-light); margin-top: 3px; }
 .icon-btn {
@@ -39,12 +43,16 @@ svg { display: block; }
 
 main { padding: 4px var(--gutter) calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 90px); max-width: 1500px; margin: 0 auto; }
 
+/* нижнее меню — парящая капсула; без размытия в браузере она сплошная, стекло — в motion.css */
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-nav);
+  position: fixed; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: var(--z-nav);
   display: flex; justify-content: space-around;
-  padding: 6px 8px calc(env(safe-area-inset-bottom) + 4px);
-  background: var(--nav-bg); border-top: 0;
+  padding: 6px; border-radius: 30px; isolation: isolate;
+  background: var(--nav-bg);
+  box-shadow: inset 0 1px 0 var(--lg-rim), inset 0 -1px 0 var(--lg-rim-low), inset 0 0 0 .5px var(--lg-rim-soft), var(--lg-drop);
 }
+/* блик сверху — свет падает на выпуклое стекло */
+.tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--lg-sheen); pointer-events: none; }
 .tab {
   flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 3px;
   font-size: 11px; font-weight: var(--fw-regular); color: var(--nav-text); padding: 4px 0; position: relative;
@@ -58,10 +66,12 @@ main { padding: 4px var(--gutter) calc(var(--tabbar-h) + env(safe-area-inset-bot
 }
 
 .fab {
-  position: fixed; right: 18px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px); z-index: var(--z-fab);
+  position: fixed; right: 18px; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px); z-index: var(--z-fab);
   width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
-  display: grid; place-items: center; box-shadow: var(--shadow-2);
+  display: grid; place-items: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .30), inset 0 -3px 6px rgba(0, 0, 0, .18), var(--lg-fab-drop);
 }
+.fab::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--lg-sheen); pointer-events: none; }
 .fab svg { width: 26px; height: 26px; }
 
 /* ---------- Секции и списки ---------- */
@@ -164,7 +174,7 @@ main { padding: 4px var(--gutter) calc(var(--tabbar-h) + env(safe-area-inset-bot
 .sheet-wrap { position: fixed; inset: 0; z-index: var(--z-sheet); display: flex; align-items: flex-end; justify-content: center; }
 .sheet-backdrop { position: absolute; inset: 0; background: var(--scrim); }
 .sheet {
-  position: relative; width: 100%; max-width: 640px; max-height: calc(100% - env(safe-area-inset-top) - 24px);
+  position: relative; width: 100%; max-width: 640px; max-height: calc(100% - env(safe-area-inset-top) - 46px); /* над шторкой виден край отъехавшего экрана */
   background: var(--bg); border-radius: var(--r-xl) var(--r-xl) 0 0; overflow: auto; -webkit-overflow-scrolling: touch;
   padding: 8px var(--sp-4) calc(env(safe-area-inset-bottom) + 20px);
   overscroll-behavior: contain;
@@ -259,8 +269,9 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 14px; resize: ver
   pointer-events: none;
 }
 .toast {
-  pointer-events: auto; background: var(--toast-bg); color: var(--toast-ink); border-radius: var(--r-md); padding: 12px 14px; font-size: var(--fs-small);
-  display: flex; gap: 12px; align-items: center; box-shadow: var(--shadow-2); width: 100%;
+  pointer-events: auto; background: var(--toast-bg); color: var(--toast-ink); border-radius: 22px; padding: 12px 14px; font-size: var(--fs-small);
+  display: flex; gap: 12px; align-items: center; width: 100%;
+  box-shadow: inset 0 1px 0 var(--lg-rim), inset 0 -1px 0 var(--lg-rim-low), inset 0 0 0 .5px var(--lg-rim-soft), var(--lg-drop);
 }
 .toast.err { background: var(--danger); color: var(--danger-ink); }
 .toast span { flex: 1; }
@@ -331,7 +342,7 @@ kbd { font: var(--fw-regular) 11px/1 var(--font); padding: 3px 5px; border-radiu
 
   .app-body { margin-left: var(--sidebar-w); min-height: 100vh; min-height: 100dvh; }
   .demo-bar { padding-top: 5px; }
-  .topbar { padding: 24px var(--gutter) 12px; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .topbar { padding: 24px var(--gutter) 12px; }
   .icon-btn svg { width: 18px; height: 18px; }
   main { padding: 0 var(--gutter) 48px; max-width: var(--content-max); margin: 0; }
   .view-tasks main { max-width: 920px; }
