@@ -7,7 +7,6 @@
 .wk { display: flex; align-items: stretch; gap: 4px; margin-top: 8px; }
 .wk-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .wk-cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.wk-items { display: none; }
 .wk-day {
   display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; border-radius: var(--r-md);
   background: var(--card); border: 1px solid var(--line); color: var(--text); cursor: pointer; font: inherit;
@@ -99,7 +98,6 @@
   .lesson .kid { padding-left: calc(14px + 44px + 10px); }
   .lesson .kid + .kid::before, .lesson .lesson-h + .kid::before { left: calc(14px + 44px + 10px); }
   .fz-b { height: 30px; }
-  .wk { max-width: 760px; }
   .t-day { max-width: 760px; }
 }
 
@@ -128,28 +126,55 @@
 .zp-hello .stat b, .stat.sm b { white-space: nowrap; }
 .stat.sm b { font-size: 20px; }
 
-/* ---------- Компьютер: колонки вместо растянутого телефонного списка ---------- */
+/* ---------- Компьютер: неделя сеткой «часы × дни» вместо полосы дней ---------- */
 .desk-only { display: none; }
-.wk-day small { display: none; }
+.wkg { display: none; }
+.t-day .hello { margin: 2px 0 12px; }
+.t-grid { display: flex; flex-direction: column; gap: 10px; }
 @media (min-width: 1000px) {
-  /* неделя целиком: под каждым днём — его занятия и пробные */
-  .wk { max-width: 1120px; }
-  .wk-items { display: flex; flex-direction: column; gap: 3px; }
-  .wk-it {
-    display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 5px 8px; border-radius: 8px; text-align: left; cursor: pointer;
-    background: var(--card); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.3;
+  .wk, .wk-back { display: none; }
+  .view-tday #view > .wkg, .view-tday #view > .t-cols { max-width: 1280px; }
+  .view-ttrial #view > .hello { max-width: none; }
+  .wkg { display: block; margin-top: 2px; }
+  .wkg-top { display: flex; align-items: center; gap: 2px; margin: 0 0 10px -6px; }
+  .wkg-top h2 { margin: 0; min-width: 190px; text-align: center; font-size: 17px; font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
+  .wkg-top .wk-nav { width: 34px; height: 34px; border-radius: 50%; }
+  .wkg-today { height: 30px; margin-left: 10px; padding: 0 12px; font-size: 13.5px; }
+  @media (hover: hover) and (pointer: fine) { .wkg-top .wk-nav:hover { background: var(--card-2); color: var(--text); } }
+  .wkg-grid {
+    display: grid; grid-template-columns: 60px repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: 52px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden;
   }
-  .wk-it b { flex: none; font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
-  .wk-it span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-  .wk-it.trial { box-shadow: inset 3px 0 0 var(--amber); }
-  .wk-it.need { box-shadow: inset 3px 0 0 var(--red); }
-  .wk-cell.on .wk-it { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-  @media (hover: hover) and (pointer: fine) { .wk-it:hover { background: var(--card-2); } }
-  .wk-day { padding: 8px 0 9px; gap: 2px; }
-  .wk-day i.has { background: transparent; }
-  .wk-day small { display: block; font-size: 11.5px; font-weight: var(--fw-regular); color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
-  .wk-day.on small { color: var(--accent-ink); opacity: .75; }
-  .wk-day.off small { visibility: hidden; }
+  .wkg-h {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 10px 6px 9px;
+    background: transparent; border: 0; border-left: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer;
+  }
+  .wkg-h span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .wkg-h b { display: grid; place-items: center; min-width: 30px; height: 28px; padding: 0 4px; border-radius: 14px; font-size: 17px; font-weight: var(--fw-semi); font-variant-numeric: tabular-nums; }
+  .wkg-h small { max-width: 100%; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wkg-h.today b { background: var(--accent); color: var(--accent-ink); }
+  .wkg-h.off span, .wkg-h.off small, .wkg-h.off b { color: var(--faint); }
+  .wkg-h.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 0; height: 2px; border-radius: 2px; background: var(--link); }
+  .wkg-t { padding: 8px 10px 0 0; border-top: 1px solid var(--line); text-align: right; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wkg-c { display: block; min-width: 0; padding: 4px; border: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); background: transparent; font: inherit; color: inherit; text-align: left; }
+  button.wkg-c { cursor: pointer; }
+  .wkg-c.off { background: color-mix(in srgb, var(--bg) 45%, transparent); }
+  .wkg-h.on, .wkg-c.on { background: color-mix(in srgb, var(--link) 7%, transparent); }
+  .wkg-it {
+    display: flex; flex-direction: column; justify-content: center; gap: 1px; height: 100%; min-width: 0; padding: 0 8px 0 11px; border-radius: 7px;
+    background: var(--card-2); box-shadow: inset 3px 0 0 var(--link); line-height: 1.25;
+  }
+  .wkg-it b, .wkg-it small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wkg-it b { font-size: 13px; font-weight: var(--fw-semi); }
+  .wkg-it small { font-size: 11.5px; color: var(--amber); }
+  .wkg-it.tr { background: var(--amber-soft); box-shadow: inset 3px 0 0 var(--s-trial); }
+  .wkg-it.need { box-shadow: inset 3px 0 0 var(--red); }
+  .wkg-it.need small { color: var(--red); }
+  @media (hover: hover) and (pointer: fine) { button.wkg-c:hover .wkg-it { background: color-mix(in srgb, var(--text) 7%, var(--card-2)); } }
+  .wkg-empty { margin: 10px 4px 0; color: var(--muted); font-size: 14px; }
+  #view .t-day .hello { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: none; }
+  .t-day .hello > .stat.zero { display: none; }
+  .t-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
   .t-cols > * { max-width: 760px; min-width: 0; }
   .t-cols .t-day { max-width: 760px; }
 }

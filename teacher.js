@@ -106,9 +106,8 @@ function tViewDay() {
       const nl = tLessons(d).length, nt = tTrialsOn(d).length;
       const n = nl + nt;
       const warn = S.d.trials.some((x) => x.date === d && !x.result && tStarted(x.date, x.time));
-      const sub = [nl ? `${nl} ${plural(nl, ['урок', 'урока', 'уроков'])}` : '', nt ? `${nt} пр.` : ''].filter(Boolean).join(' · ') || '—';
       return `<div class="wk-cell ${d === day ? 'on' : ''}"><button class="wk-day ${d === day ? 'on' : ''} ${d === t ? 'today' : ''} ${dd.getDay() === 0 ? 'off' : ''}" data-act="tDay" data-v="${d}"
-        aria-label="${esc(tDayTitle(d))}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b><i class="${warn ? 'warn' : n ? 'has' : ''}"></i><small>${sub}</small></button>${tWeekItems(d)}</div>`;
+        aria-label="${esc(tDayTitle(d))}"><span>${WD[dd.getDay()]}</span><b>${dd.getDate()}</b><i class="${warn ? 'warn' : n ? 'has' : ''}"></i></button></div>`;
     }).join('')}</div>
     <button class="wk-nav next" data-act="tWeek" data-v="7" aria-label="Следующая неделя">${ic('chev', 2.4)}</button>
   </div>
@@ -118,12 +117,13 @@ function tViewDay() {
   const trials = tTrialsOn(day);
   const kids = lessons.reduce((n, l) => n + l.kids.length, 0);
   const frozen = lessons.reduce((n, l) => n + l.kids.filter((k) => tFrozen(day, k.name)).length, 0);
-  const stats = `<div class="hello">
+  // цифры дня — под его заголовком; в пустой день (выходной) нулей не показываем
+  const stats = lessons.length || trials.length ? `<div class="hello">
     ${tStat(lessons.length, ['занятие', 'занятия', 'занятий'])}
     ${tStat(kids, ['ученик', 'ученика', 'учеников'])}
-    ${tStat(trials.length, ['пробный', 'пробных', 'пробных'])}
-    ${tStat(frozen, 'заморожено')}
-  </div>`;
+    ${tStat(trials.length, ['пробный', 'пробных', 'пробных'], false, trials.length ? '' : 'zero')}
+    ${tStat(frozen, 'заморожено', false, frozen ? '' : 'zero')}
+  </div>` : '';
 
   const dow = parseD(day).getDay();
   const h = S.d.grid && (S.d.grid.hours || []).find((x) => x.dow === dow);
@@ -141,18 +141,65 @@ function tViewDay() {
   const side = dow && S.d.grid && !S.d.grid.missing
     ? `<aside class="t-side desk-only">${tSec('Статус по часам', null, `<div class="list">${tHourRows(dow)}</div>`)}
       <p class="hint">Нажмите на час, чтобы поменять статус. Он меняет постоянное расписание на все недели.</p></aside>` : '';
-  return strip + stats + `<div class="t-cols ${side ? '' : 'one'}"><div class="t-day">${tSec(esc(tDayTitle(day)), null, body, edit)}${hint}</div>${side}</div>`;
+  return strip + tWeekGrid(week, day, t) + `<div class="t-cols ${side ? '' : 'one'}"><div class="t-day">${tSec(esc(tDayTitle(day)), null, stats + body, edit)}${hint}</div>${side}</div>`;
 }
 
-/** Компьютер: столбец дня в недельной сетке — время и кто. Нажатие открывает этот день ниже. На телефоне скрыт. */
-function tWeekItems(d) {
-  const items = [
-    ...tLessons(d).map((l) => ({ time: l.time, cls: '', txt: l.kids.length === 1 ? l.kids[0].name : `${tTypeLabel(l.type, l.kids.length)} · ${l.kids.length}` })),
-    ...tTrialsOn(d).map((x) => ({ time: x.time, cls: 'trial' + (!x.result && tStarted(x.date, x.time) ? ' need' : ''), txt: x.name || 'без имени' })),
-  ].sort(tByTime);
-  if (!items.length) return '';
-  return `<div class="wk-items" aria-hidden="true">${items.map((x) => `<button type="button" tabindex="-1" class="wk-it ${x.cls}" data-act="tDay" data-v="${d}">
-    <b>${esc(x.time)}</b><span>${esc(x.txt)}</span></button>`).join('')}</div>`;
+/**
+ * Компьютер: неделя сеткой — строки по часам, столбцы по дням, часы выровнены по всем дням.
+ * Высота строки постоянная: пробный в часе с занятием показывается в той же клетке и строк не добавляет.
+ * Нажатие на день или клетку открывает этот день ниже. На телефоне скрыта — там полоса дней и свайп.
+ */
+function tWeekGrid(week, day, t) {
+  const cols = week.map((d) => {
+    const dow = parseD(d).getDay();
+    const h = S.d.grid && (S.d.grid.hours || []).find((x) => x.dow === dow);
+    const by = {};
+    tLessons(d).forEach((l) => { (by[l.time] = by[l.time] || { tr: [] }).l = l; });
+    tTrialsOn(d).forEach((x) => { (by[x.time] = by[x.time] || { tr: [] }).tr.push(x); });
+    const v = Object.values(by);
+    return { d, dow, off: !dow || !!(h && h.off), by, nl: v.filter((x) => x.l).length, nt: v.reduce((n, x) => n + x.tr.length, 0) };
+  });
+  const times = [...new Set(cols.flatMap((c) => Object.keys(c.by)))].sort((a, b) => tByTime({ time: a }, { time: b }));
+  const trName = (r) => r.name || 'без имени';
+  const head = cols.map((c) => {
+    const sub = c.nl || c.nt ? [c.nl ? `${c.nl} ${plural(c.nl, ['урок', 'урока', 'уроков'])}` : '', c.nt ? `${c.nt} пр.` : ''].filter(Boolean).join(' · ')
+      : c.off ? 'выходной' : 'свободно';
+    return `<button type="button" class="wkg-h${c.d === day ? ' on' : ''}${c.d === t ? ' today' : ''}${c.off && !c.nl && !c.nt ? ' off' : ''}" data-act="tDay" data-v="${c.d}"
+      aria-label="${esc(tDayTitle(c.d))}" ${c.d === day ? 'aria-current="date"' : ''}><span>${WD[c.dow]}</span><b>${parseD(c.d).getDate()}</b><small>${sub}</small></button>`;
+  }).join('');
+  const cell = (c, tm) => {
+    const x = c.by[tm];
+    const cls = `wkg-c${c.d === day ? ' on' : ''}${c.off ? ' off' : ''}`;
+    if (!x) return `<div class="${cls}"></div>`;
+    const need = x.tr.some((r) => !r.result && tStarted(r.date, r.time));
+    let main, sub = '';
+    if (x.l) {
+      const n = x.l.kids.length;
+      main = n === 1 ? x.l.kids[0].name : `${tTypeLabel(x.l.type, n)} · ${n}`;
+      if (x.tr.length) sub = x.tr.length === 1 ? `+ пробный: ${trName(x.tr[0])}` : `+ ${x.tr.length} пробных`;
+    } else {
+      main = x.tr.length === 1 ? trName(x.tr[0]) : `${x.tr.length} пробных`;
+      sub = need ? 'нужен итог' : 'пробный';
+    }
+    const all = [x.l ? x.l.kids.map((k) => k.name).join(', ') : '', ...x.tr.map((r) => `пробный: ${trName(r)}`)].filter(Boolean).join('\n');
+    return `<button type="button" tabindex="-1" aria-hidden="true" class="${cls}" data-act="tDay" data-v="${c.d}" title="${esc(tm + ' — ' + all)}">
+      <span class="wkg-it${x.l ? '' : ' tr'}${x.tr.length ? ' has-tr' : ''}${need ? ' need' : ''}"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`;
+  };
+  const a = parseD(week[0]), z = parseD(week[6]);
+  const label = a.getMonth() === z.getMonth() ? `${a.getDate()}–${z.getDate()} ${MONF[z.getMonth()]}` : `${a.getDate()} ${MONF[a.getMonth()]} – ${z.getDate()} ${MONF[z.getMonth()]}`;
+  return `<section class="wkg">
+    <div class="wkg-top">
+      <button class="wk-nav prev" data-act="tWeek" data-v="-7" aria-label="Предыдущая неделя">${ic('chev', 2.4)}</button>
+      <h2>${label}</h2>
+      <button class="wk-nav next" data-act="tWeek" data-v="7" aria-label="Следующая неделя">${ic('chev', 2.4)}</button>
+      ${tWeekStart(t) !== week[0] ? `<button class="btn wkg-today" data-act="tDay" data-v="${t}">Сегодня</button>` : ''}
+    </div>
+    <div class="wkg-grid">
+      <div class="wkg-corner"></div>${head}
+      ${times.map((tm) => `<div class="wkg-t">${esc(tm)}</div>${cols.map((c) => cell(c, tm)).join('')}`).join('')}
+    </div>
+    ${times.length ? '' : '<p class="wkg-empty">На этой неделе занятий и пробных нет</p>'}
+  </section>`;
 }
 
 function tLessonCard(day, l) {
@@ -237,11 +284,11 @@ function tViewTrials() {
     ${tStat(month.length, 'за месяц')}
     ${tStat(pct, 'записались')}
   </div>`;
-  const card = (x) => tTrialCard(x, { date: true });
-  return stats + `<div class="t-cols ${done.length ? '' : 'one'}"><div>`
-    + (need.length ? tSec('Поставьте итог', need.length, need.map(card).join('')) : '')
-    + tSec('Предстоящие', next.length || null, next.length ? next.map(card).join('') : `<div class="list">${emptyState('Новых пробных пока нет', 'trial')}</div>`)
-    + '</div>' + (done.length ? `<div>${tSec('Прошедшие', done.length, done.slice(0, 20).map(card).join(''))}</div>` : '') + '</div>'
+  const grid = (xs) => `<div class="t-grid">${xs.map((x) => tTrialCard(x, { date: true })).join('')}</div>`;
+  return stats
+    + (need.length ? tSec('Поставьте итог', need.length, grid(need)) : '')
+    + tSec('Предстоящие', next.length || null, next.length ? grid(next) : `<div class="list">${emptyState('Новых пробных пока нет', 'trial')}</div>`)
+    + (done.length ? tSec('Прошедшие', done.length, grid(done.slice(0, 20))) : '')
     + '<p class="hint">Записывает на пробные менеджер. Утром бот в Telegram пришлёт пробные на день, а после занятия спросит итог. Если ребёнок записался — нажмите «В Базу» на его пробном: имя, телефон, класс и время подставятся сами.</p>';
 }
 
