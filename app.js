@@ -24,6 +24,15 @@ const todayS = () => dStr(bkNow());
 const nowS = () => dtStr(bkNow());
 const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); return dStr(d); };
 const MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+/** ЗП с 30.11.2026 — раз в две недели (решение 6 декабря): период 14 дней с понедельника, выплата в воскресенье в конце. Раньше — неделя. */
+const ZP2_FROM = '2026-11-30';
+const zpEnd = (w) => addDays(w, w >= ZP2_FROM ? 13 : 6);
+function zpPeriod(ds) {
+  const mon = addDays(ds, -((parseD(ds).getDay() + 6) % 7));
+  if (mon < ZP2_FROM) return mon;
+  const n = Math.round((parseD(mon) - parseD(ZP2_FROM)) / 864e5);
+  return addDays(ZP2_FROM, Math.floor(n / 14) * 14);
+}
 const MONF = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 const WDF = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];

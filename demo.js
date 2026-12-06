@@ -422,7 +422,7 @@ const Demo = (() => {
     const list = students(c);
     const lessons = list.reduce((n, s) => n + s.zpLessons, 0);
     const accrued = list.reduce((n, s) => n + s.zp, 0);
-    return { week: 'Эта неделя', from: ws(), scheme: 'За уроки', lessons, payments: 0, accrued, trials: 200, correction: (c.corr || {}).amount || 0, total: accrued + 200 + ((c.corr || {}).amount || 0), comment: (c.corr || {}).comment || '',
+    return { week: 'Текущие 2 недели', from: zpPeriod(todayS()), scheme: 'За уроки', lessons, payments: 0, accrued, trials: 200, correction: (c.corr || {}).amount || 0, total: accrued + 200 + ((c.corr || {}).amount || 0), comment: (c.corr || {}).comment || '',
       rates: [['Группа', '200'], ['Пара', '40%'], ['Инд', '400'], ['% от оплат', '40%'], ['За запись с пробного', '200']],
       journal: [{ date: day(-((new Date().getDay() || 7))), week: addD(ws(), -7), sum: 5400, comment: '' }, { date: addD(ws(), -8), week: addD(ws(), -14), sum: 6200, comment: 'с заменой' }] };
   }

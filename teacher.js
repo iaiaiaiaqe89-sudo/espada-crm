@@ -353,14 +353,16 @@ function tViewZp() {
   const z = S.d.zp;
   if (!z) return `<section class="section"><div class="list">${emptyState('Не нашёл лист «Зарплаты» в «Базе учеников»', 'alert')}</div></section>`;
   const from = z.from;
-  const weekText = from ? `${tLong(from)} — ${tLong(addDays(from, 6))}` : '';
+  const weekText = from ? `${tLong(from)} — ${tLong(zpEnd(from))}` : '';
+  // уже выдано за этот период (аванс, выплата частями) — из журнала выплат
+  const adv = (z.journal || []).filter((x) => x.week === from).reduce((n, x) => n + (Number(x.sum) || 0), 0);
   let body = '';
   if (z.missing) {
     body = `<section class="section"><div class="list">${emptyState('Вас пока нет на листе «Зарплаты» — попросите менеджера добавить', 'wallet')}</div></section>`;
   } else {
     const perLesson = z.scheme !== '% от оплат';
     body += `<div class="hello zp-hello">
-      ${tStat(money(z.total), 'к выплате, сом', false, 'zp-total')}
+      ${tStat(money(z.total - adv), adv ? 'осталось к выплате, сом' : 'к выплате, сом', false, 'zp-total')}
       ${perLesson ? tStat(z.lessons, ['урок', 'урока', 'уроков']) : tStat(money(z.payments), 'оплат, сом', false, 'sm')}
       ${tStat(money(z.accrued), 'начислено', false, 'sm')}
     </div>`;
@@ -369,6 +371,7 @@ function tViewZp() {
       <div class="k">Схема</div><div>${esc(z.scheme || '—')}</div>
       ${rates.map(([k, v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}${/%/.test(v) ? (k === 'Пара' ? ' от цены занятия' : '') : '\u00a0сом'}</div>`).join('')}
       <div class="k">Начислено за пробные</div><div>${som(z.trials)}</div>
+      ${adv ? `<div class="k">Уже выдано (аванс)</div><div>${som(adv)} из ${som(z.total)}</div>` : ''}
     </div>`);
     body += tSec('Корректировка', null, `<div class="list"><button class="row t-hour" data-act="tCorr">
       <div class="main"><div class="title">${z.correction ? `${z.correction > 0 ? '+' : '−'}${som(Math.abs(z.correction))}` : '<span class="noname">нет</span>'}</div>
@@ -377,19 +380,19 @@ function tViewZp() {
     const per = (S.d.students || []).filter((s) => s.zp > 0 || s.zpLessons > 0).sort((a, b) => b.zp - a.zp);
     body += tSec('По ученикам', per.length || null, `<div class="list">${per.length ? per.map((s) => `<div class="row">
       <div class="main"><div class="title">${esc(s.name)} ${s.grade ? `<span class="pill">${esc(gr(s.grade))}</span>` : ''}</div>
-        <div class="meta">${perLesson ? `${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])} · ${esc(s.format)}` : 'оплата на этой неделе'}</div></div>
-      <div class="zp-sum">${som(s.zp)}</div></div>`).join('') : emptyState(perLesson ? 'На этой неделе уроков ещё не было' : 'На этой неделе оплат ещё не было', 'wallet')}</div>`);
+        <div class="meta">${perLesson ? `${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])} · ${esc(s.format)}` : 'оплата за период'}</div></div>
+      <div class="zp-sum">${som(s.zp)}</div></div>`).join('') : emptyState(perLesson ? 'За период уроков ещё не было' : 'За период оплат ещё не было', 'wallet')}</div>`);
   }
   const j = z.journal || [];
   const pays = tSec('Выплаты', j.length || null, `<div class="list">${j.length ? j.map((x) => `<div class="row">
     <div class="main"><div class="title">${x.date ? esc(tLong(x.date)) : '—'}</div>
-      <div class="meta">${[x.week ? 'за неделю с ' + tLong(x.week) : '', x.comment].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="meta">${[x.week ? 'за период с ' + tLong(x.week) : '', x.comment].filter(Boolean).map(esc).join(' · ')}</div></div>
     <div class="zp-sum">${som(x.sum)}</div></div>`).join('') : emptyState('Выплат пока не записано', 'wallet')}</div>`);
   // на компьютере выплаты стоят справа под корректировкой, на телефоне — в конце, как раньше
   if (z.missing) body += pays;
   else body = body.replace('<!--pays-->', () => `<div class="desk-only">${pays}</div>`) + `<div class="mob-only">${pays}</div></div></div>`;
-  return `<div class="t-week">${esc(z.week || 'Эта неделя')}${weekText ? ': ' + esc(weekText) : ''}</div>` + body
-    + '<p class="hint">Считается само в «Базе учеников»: прошедшие уроки недели по дням занятий, без праздников и замороженных дней. Выплата — по воскресеньям. Корректировку можно поправить самим, менеджер получит сообщение.</p>';
+  return `<div class="t-week">${esc(z.week || 'Текущие 2 недели')}${weekText ? ': ' + esc(weekText) : ''}</div>` + body
+    + '<p class="hint">Считается само в «Базе учеников»: прошедшие уроки за две недели по дням занятий, без праздников и замороженных дней. Выплата — раз в две недели, в воскресенье. Корректировку можно поправить самим, менеджер получит сообщение.</p>';
 }
 
 function tViewMore() {

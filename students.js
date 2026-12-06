@@ -252,7 +252,7 @@ function stSheet(teacher, name, row) {
       ${ctx.mgr ? `<div class="k">Преподаватель</div><div>${esc(ctx.teacher)}</div>` : ''}
       <div class="k">Дни и время</div><div>${esc([s.days, s.time].filter(Boolean).join(' в ') || '—')}</div>
       <div class="k">Формат</div><div>${esc([s.format, (s.onl || '').toLowerCase()].filter(Boolean).join(', ') || '—')}</div>
-      ${!ctx.mgr ? `<div class="k">ЗП за неделю</div><div>${s.zp ? `${som(s.zp)}${s.zpLessons ? ` · ${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])}` : ''}` : '—'}</div>` : ''}
+      ${!ctx.mgr ? `<div class="k">ЗП за период</div><div>${s.zp ? `${som(s.zp)}${s.zpLessons ? ` · ${s.zpLessons} ${plural(s.zpLessons, ['урок', 'урока', 'уроков'])}` : ''}` : '—'}</div>` : ''}
       ${s.comment ? `<div class="k">Комментарий</div><div style="white-space:pre-wrap">${esc(s.comment)}</div>` : ''}
     </div></section>
     ${tSec('Контакты', null, contacts)}

@@ -82,7 +82,7 @@ const kSom = (n) => {
   return s + money(a);
 };
 const sumBy = (list, f) => list.reduce((s, x) => s + (Number(f(x)) || 0), 0);
-const payday = (w) => addDays(w, 6); // ЗП за неделю выплачивают в воскресенье
+const payday = (w) => zpEnd(w); // ЗП выплачивают в воскресенье в конце периода (с 30.11.2026 — раз в две недели)
 const startYM = () => (DR.data ? DR.data.start.slice(0, 7) : curYM());
 /** 'before' — месяц до начала учёта, 'partial' — учёт начался посреди месяца. */
 function drPhase(ym) {
@@ -419,7 +419,7 @@ function drFinance() {
     const done = !open && rows.every((x) => x.paid);
     const folded = done && !S.expanded['drw' + w];
     const head = `<div class="dr-week-h ${done ? 'tap' : ''}" ${done ? `data-act="drWeek" data-w="${esc(w)}"` : ''}>${esc(ddmm(w))} — ${esc(ddmm(payday(w)))}
-        ${open ? ' <span class="pill amber">идёт неделя</span>' : done ? ` <span class="pill green">${ic('check', 3)} выплачено</span>` : ''}
+        ${open ? ' <span class="pill amber">идёт период</span>' : done ? ` <span class="pill green">${ic('check', 3)} выплачено</span>` : ''}
         <span class="muted">${money(sumBy(rows, (x) => x.total))}</span>${done ? `<span class="dr-fold ${folded ? '' : 'open'}">${ic('chev', 2.4)}</span>` : ''}</div>`;
     if (folded) return `<div class="dr-week">${head}</div>`;
     return `<div class="dr-week">${head}
@@ -683,12 +683,12 @@ function openZpAdd() {
   const t = todayS();
   // по умолчанию — последняя неделя выбранного месяца, которая уже закончилась
   const monthEnd = addDays(shiftYM(DR.month || curYM(), 1) + '-01', -1);
-  let w = mondayOf(monthEnd < t ? monthEnd : t);
-  if (payday(w) >= t || payday(w) > monthEnd) w = addDays(w, -7);
+  let w = zpPeriod(monthEnd < t ? monthEnd : t);
+  if (payday(w) >= t || payday(w) > monthEnd) w = zpPeriod(addDays(w, -1));
   openSheet(() => sheetHead('Выплата ЗП') + `
-    <p class="hint" style="margin-top:0">Для недель, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}), и для выплат частями — каждая выплата записывается отдельно. Она сразу отмечается и попадает в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
+    <p class="hint" style="margin-top:0">Для периодов, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}), для аванса и выплат частями — каждая выплата записывается отдельно. Она сразу отмечается и попадает в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
     <div class="field"><span class="lbl">Преподаватель</span><div class="chips">${radios('zt', d.teachers, '')}</div></div>
-    <div class="field"><label for="z-week">Неделя — любой её день</label><input class="input" id="z-week" type="date" value="${w}" max="${t}">
+    <div class="field"><label for="z-week">Период — любой его день</label><input class="input" id="z-week" type="date" value="${w}" max="${t}">
       <p class="hint" id="z-wk" style="margin:6px 4px 0"></p></div>
     <div class="field"><label for="z-sum">Сумма, сом</label><input class="input" id="z-sum" type="number" inputmode="numeric" placeholder="0"></div>
     <div class="field"><label for="z-paid">Когда выплатили</label><input class="input" id="z-paid" type="date" value="${payday(w) < t ? payday(w) : t}" max="${t}"></div>
@@ -698,7 +698,7 @@ function openZpAdd() {
       const p = sh.panel;
       const wk = () => {
         const v = $('#z-week', p).value;
-        $('#z-wk', p).textContent = v ? `Неделя ${ddmm(mondayOf(v))} — ${ddmm(payday(mondayOf(v)))} (ЗП — в расходы ${monthTitle(payday(mondayOf(v)).slice(0, 7)).toLowerCase()})` : '';
+        $('#z-wk', p).textContent = v ? `Период ${ddmm(zpPeriod(v))} — ${ddmm(payday(zpPeriod(v)))} (ЗП — в расходы ${monthTitle(payday(zpPeriod(v)).slice(0, 7)).toLowerCase()})` : '';
       };
       $('#z-week', p).addEventListener('input', wk);
       wk();
@@ -797,7 +797,7 @@ function drCsvText(ym) {
   const rows = [
     ...m.inc.map((x) => [x.d, 'Поступление: ' + x.k, x.t, x.n, x.s]),
     ...m.exp.map((x) => [x.d, 'Расход', x.c, x.m, -x.s]),
-    ...m.zp.map((x) => [payday(x.w), 'ЗП за неделю с ' + ddmm(x.w) + (x.paid ? ' (выплачено)' : ''), x.t, x.sch, -x.total]),
+    ...m.zp.map((x) => [payday(x.w), 'ЗП за период с ' + ddmm(x.w) + (x.paid ? ' (выплачено)' : ''), x.t, x.sch, -x.total]),
     ...m.adm.map((x) => [x.pay, 'ЗП администрации за ' + admRange(x) + (x.rec ? ' (выплачено)' : ''), x.who, `оклад ${x.base} + ${admSalesTxt(x)}`, -x.sum]),
   ].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((r) => [ddmm(r[0]), ...r.slice(1)]);
   return '﻿' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n');
