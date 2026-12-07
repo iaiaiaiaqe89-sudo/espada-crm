@@ -99,3 +99,8 @@
 .dr-zp-foot { display: flex; gap: 8px; }
 .dr-zp-foot .btn { flex: 1; }
 .row.t-hour.on { background: var(--accent-soft, rgba(80, 110, 240, .1)); }
+/* плитки в окне отчёта — без волн .hello, чтобы следующий блок не наезжал */
+.dr-zp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.dr-zp-stats .stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dr-zp-stats .stat b { font-size: 22px; }
+.dr-zp-stats .stat span { white-space: normal; overflow: visible; text-overflow: clip; }

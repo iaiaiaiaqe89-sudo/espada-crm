@@ -824,7 +824,7 @@ function openZpReport(t, w) {
     }).join('');
     return sheetHead(esc(t)) + `
       <div class="dr-ph">${nav(hist[i + 1], 'prev')}<div class="dr-ph-t"><b>${esc(zpRange(w0))}</b>${status}</div>${nav(i > 0 ? hist[i - 1] : '', 'next')}</div>
-      <div class="hello zp-hello">
+      <div class="dr-zp-stats">
         ${drStat(kSom(r.main ? (r.adv ? r.toPay : r.grand) : r.adv), r.main ? (r.adv ? 'к выплате' : 'итого за период') : 'выдано вручную')}
         ${drStat(r.lessons || 0, plural(r.lessons || 0, ['урок', 'урока', 'уроков']))}
         ${drStat(r.per ? r.per.length : '—', r.per ? plural(r.per.length, ['ученик', 'ученика', 'учеников']) : 'учеников')}
