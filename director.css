@@ -82,3 +82,20 @@
   /* «Постоянные расходы  86 500/мес  + Добавить» не помещается в строку — сумма видна в самих строках */
   .section-h:has(.link-btn) .count { display: none; }
 }
+
+/* Отчёт о ЗП преподавателя */
+.dr-zp-row .main.tap { cursor: pointer; }
+.dr-zp-name { display: inline-flex; align-items: center; gap: 2px; }
+.dr-zp-name svg { width: 14px; height: 14px; color: var(--faint); transform: rotate(-90deg); }
+.dr-ph { display: flex; align-items: center; gap: 8px; margin: 2px 0 12px; }
+.dr-ph-t { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.dr-ph-t b { font-size: 17px; }
+.dr-pnav svg { width: 18px; height: 18px; }
+.dr-pnav.prev svg { transform: rotate(90deg); }
+.dr-pnav.next svg { transform: rotate(-90deg); }
+.dr-formula { margin: 4px 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft, rgba(80, 110, 240, .1));
+  font-variant-numeric: tabular-nums; font-weight: 600; word-break: break-all; }
+.dr-periods .chip span { font-variant-numeric: tabular-nums; }
+.dr-zp-foot { display: flex; gap: 8px; }
+.dr-zp-foot .btn { flex: 1; }
+.row.t-hour.on { background: var(--accent-soft, rgba(80, 110, 240, .1)); }

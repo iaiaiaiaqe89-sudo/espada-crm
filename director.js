@@ -424,7 +424,7 @@ function drFinance() {
     if (folded) return `<div class="dr-week">${head}</div>`;
     return `<div class="dr-week">${head}
       ${rows.map((x) => `<div class="row dr-zp-row">
-        <div class="main"><div class="title">${esc(x.t)}</div>
+        <div class="main tap" data-act="drZpOpen" data-w="${esc(x.w)}" data-t="${esc(x.t)}"><div class="title dr-zp-name">${esc(x.t)}${ic('chev', 2.4)}</div>
           <div class="meta">${esc(x.sch || '')}${/^вручную/.test(x.sch || '') && x.paid ? ` · выплачено ${esc(ddmm(x.paid))}` : ''}${x.l ? ` · уроков ${x.l}` : ''}${x.tr ? ` · за пробные ${money(x.tr)}` : ''}${x.corr ? ` · корр. ${money(x.corr)}` : ''}</div></div>
         <b class="dr-sum">${money(x.total)}</b>
         ${x.paid
@@ -674,8 +674,6 @@ function openGoals(ym) {
   });
 }
 
-/** Понедельник недели, в которую попадает дата. */
-const mondayOf = (ds) => addDays(ds, -((parseD(ds).getDay() + 6) % 7));
 
 /** Выплата ЗП за прошлую неделю, которой нет в CRM: сразу отмечена «выплачено» и попадает в журнал «Зарплат». */
 function openZpAdd() {
@@ -688,7 +686,7 @@ function openZpAdd() {
   openSheet(() => sheetHead('Выплата ЗП') + `
     <p class="hint" style="margin-top:0">Для периодов, которых нет в CRM (учёт ЗП начался ${esc(ddmm(d.start))}), для аванса и выплат частями — каждая выплата записывается отдельно. Она сразу отмечается и попадает в журнал на листе «Зарплаты» — преподаватель увидит её в кабинете.</p>
     <div class="field"><span class="lbl">Преподаватель</span><div class="chips">${radios('zt', d.teachers, '')}</div></div>
-    <div class="field"><label for="z-week">Период — любой его день</label><input class="input" id="z-week" type="date" value="${w}" max="${t}">
+    <div class="field"><span class="lbl">Период</span><div class="chips dr-periods">${radios('zw', zpPeriodList(8).map((x) => [x, zpRange(x) + (payday(x) >= t ? ' · идёт' : '')]), w)}</div>
       <p class="hint" id="z-wk" style="margin:6px 4px 0"></p></div>
     <div class="field"><label for="z-sum">Сумма, сом</label><input class="input" id="z-sum" type="number" inputmode="numeric" placeholder="0"></div>
     <div class="field"><label for="z-paid">Когда выплатили</label><input class="input" id="z-paid" type="date" value="${payday(w) < t ? payday(w) : t}" max="${t}"></div>
@@ -696,29 +694,161 @@ function openZpAdd() {
     <div class="sheet-foot"><button class="btn primary lg" id="z-save">Записать выплату</button></div>`, {
     after: (sh) => {
       const p = sh.panel;
+      const pick = () => { const r = $('input[name=zw]:checked', p); return r ? r.value : ''; };
       const wk = () => {
-        const v = $('#z-week', p).value;
-        $('#z-wk', p).textContent = v ? `Период ${ddmm(zpPeriod(v))} — ${ddmm(payday(zpPeriod(v)))} (ЗП — в расходы ${monthTitle(payday(zpPeriod(v)).slice(0, 7)).toLowerCase()})` : '';
+        const v = pick();
+        $('#z-wk', p).textContent = v ? `Выплата ${ddmm(payday(v))}, в расходы ${monthTitle(payday(v).slice(0, 7)).toLowerCase()}` : '';
       };
-      $('#z-week', p).addEventListener('input', wk);
+      p.addEventListener('change', (e) => { if (e.target.name === 'zw') wk(); });
       wk();
       $('#z-save', p).onclick = async () => {
         const tc = $('input[name=zt]:checked', p);
         const sum = Number($('#z-sum', p).value);
         if (!tc) return toast('Выберите преподавателя', { err: true });
         if (!(sum > 0)) return toast('Укажите сумму', { err: true });
-        if (!$('#z-week', p).value) return toast('Укажите неделю', { err: true });
+        if (!pick()) return toast('Выберите период', { err: true });
         const b = $('#z-save', p);
         b.disabled = true; b.textContent = 'Записываю…';
         bgSave(sh, 'Записываю выплату…');
         try {
-          await drRun('dirZpAdd', { teacher: tc.value, week: $('#z-week', p).value, sum, paid: $('#z-paid', p).value, comment: $('#z-com', p).value });
-          const ym = payday(mondayOf($('#z-week', p).value)).slice(0, 7);
+          await drRun('dirZpAdd', { teacher: tc.value, week: pick(), sum, paid: $('#z-paid', p).value, comment: $('#z-com', p).value });
+          const ym = payday(pick()).slice(0, 7);
           if (DR.month !== ym) { DR.month = ym; render(); }
           sh.close();
           toast(`${tc.value}: ${som(sum)} — выплата записана`);
         } catch { bgBack(sh); b.disabled = false; b.textContent = 'Записать выплату'; }
       };
+    },
+  });
+}
+
+/* ---------- Периоды ЗП и отчёт о выплате преподавателю ---------- */
+
+/** «30.11 — 13.12» */
+const zpRange = (w) => `${ddmm(w).slice(0, 5)} — ${ddmm(payday(w)).slice(0, 5)}`;
+/** Последние n периодов ЗП, начиная с идущего: двухнедельные (до 30.11.2026 — недели). */
+function zpPeriodList(n) {
+  const out = [];
+  let w = zpPeriod(todayS());
+  while (out.length < n) { out.push(w); w = zpPeriod(addDays(w, -1)); }
+  return out;
+}
+const ZP_FMT = [['Группа', 'ГРУППА'], ['Пара', 'ПАРА'], ['Инд', 'ИНДИВИДУАЛЬНО']];
+const lessonsTxt = (n) => `${n} ${plural(n, ['урок', 'урока', 'уроков'])}`;
+
+/** Всё о ЗП преподавателя за период: строка «Зарплат», ученики по форматам, авансы и формула итога. */
+function zpReport(t, w) {
+  const all = DR.data.zp.filter((x) => x.t === t && x.w === w);
+  const main = all.find((x) => !/^вручную/.test(x.sch || ''));
+  const manual = all.filter((x) => /^вручную/.test(x.sch || ''));
+  const per = main && main.per ? main.per.map(([n, f, l, z]) => ({ n, f, l: Number(l) || 0, z: Number(z) || 0 })) : null;
+  const groups = [];
+  if (per) {
+    const known = ZP_FMT.map(([f]) => f);
+    ZP_FMT.forEach(([f, title]) => { const list = per.filter((s) => s.f === f); if (list.length) groups.push({ title, list }); });
+    const other = per.filter((s) => !known.includes(s.f));
+    if (other.length) groups.push({ title: 'ДРУГОЕ', list: other });
+    groups.forEach((g) => g.list.sort((a, b) => a.z - b.z || a.n.localeCompare(b.n, 'ru')));
+  }
+  const acc = main ? main.acc : 0, tr = main ? main.tr : 0, corr = main ? main.corr : 0;
+  const adv = sumBy(manual, (x) => x.total);
+  const grand = acc + tr + corr;
+  // 600*7+800+1200*2 — одинаковые суммы вместе, в порядке групп
+  const parts = [];
+  groups.forEach((g) => g.list.forEach((s) => {
+    if (!s.z) return;
+    const p = parts.find((x) => x.z === s.z);
+    if (p) p.k++; else parts.push({ z: s.z, k: 1 });
+  }));
+  let formula = parts.map((x) => (x.k > 1 ? `${x.z}*${x.k}` : String(x.z))).join('+');
+  const stSum = per ? sumBy(per, (s) => s.z) : 0;
+  if (formula && tr) formula += `+${tr}`;
+  if (formula && corr) formula += corr > 0 ? `+${corr}` : `−${-corr}`;
+  if (formula) formula += `=${stSum + tr + corr}`;
+  return { t, w, main, manual, per, groups, acc, tr, corr, adv, grand, formula, stSum,
+    lessons: main ? main.l : 0, toPay: main ? main.total : 0, open: payday(w) >= todayS() };
+}
+
+/** Текст отчёта — как его собирают при выплате, чтобы отправить в WhatsApp. */
+function zpReportText(r) {
+  const L = [`${r.t} — ЗП за ${zpRange(r.w)}`, ''];
+  const line = (s) => (s.l ? `${s.n} ${lessonsTxt(s.l)} = ${s.z}` : `${s.n} = ${s.z}`);
+  r.groups.forEach((g) => { L.push(g.title, '', ...g.list.map(line), ''); });
+  if (!r.per && r.main) L.push(`Уроков: ${r.lessons}`, `Начислено: ${r.acc}`, '');
+  if (r.tr) L.push(`ЗА ПРОБНЫЕ = ${r.tr}`);
+  if (r.corr) L.push(`КОРРЕКТИРОВКА = ${r.corr > 0 ? '+' : '−'}${Math.abs(r.corr)}`);
+  if (r.tr || r.corr) L.push('');
+  L.push('ИТОГО', '', r.formula || String(r.grand));
+  if (r.adv) {
+    r.manual.forEach((x) => L.push(`Выдано ${ddmm(x.paid).slice(0, 5)}${x.sch.replace(/^вручную:?\s*/, '') ? ` (${x.sch.replace(/^вручную:?\s*/, '')})` : ''} = ${x.total}`));
+    if (r.main) L.push(`К ВЫПЛАТЕ = ${r.toPay}`);
+  }
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Окно с отчётом о ЗП преподавателя: ученики по форматам, итог, авансы, история периодов и «Скопировать». */
+function openZpReport(t, w) {
+  const kv = (k, v) => `<div class="k">${k}</div><div>${v}</div>`;
+  openSheet((sh) => {
+    const w0 = sh.data.w;
+    const r = zpReport(t, w0);
+    const hist = [...new Set(DR.data.zp.filter((x) => x.t === t).map((x) => x.w))].sort().reverse();
+    const i = hist.indexOf(w0);
+    const nav = (to, dir) => `<button type="button" class="icon-btn dr-pnav ${dir}" ${to ? `data-zw="${esc(to)}"` : 'disabled'} aria-label="${dir === 'prev' ? 'Предыдущий период' : 'Следующий период'}">${ic('chev', 2.4)}</button>`;
+    const status = r.open ? '<span class="pill amber">идёт период</span>'
+      : r.main && r.main.paid ? `<span class="pill green">${ic('check', 3)} выплачено ${esc(ddmm(r.main.paid).slice(0, 5))}</span>`
+        : r.main ? '<span class="pill red">не выплачено</span>' : '';
+    const row = (s) => `<div class="row"><div class="main"><div class="title">${esc(s.n)}</div>
+        <div class="meta">${s.l ? lessonsTxt(s.l) + (s.z && s.l ? ` × ${money(Math.round(s.z / s.l))}` : '') : 'оплата за период'}</div></div>
+      <b class="dr-sum">${money(s.z)}</b></div>`;
+    const groups = r.groups.map((g) => tSec(g.title.charAt(0) + g.title.slice(1).toLowerCase(), `${g.list.length} · ${money(sumBy(g.list, (s) => s.z))}`,
+      `<div class="list">${g.list.map(row).join('')}</div>`)).join('');
+    const noPer = r.main && !r.per ? `<div class="list">${emptyState('Разбивки по ученикам за этот период нет: CRM запоминает её с декабря 2026, при сверке «Базы». Ниже — итоги с листа «Зарплаты».', 'wallet')}</div>` : '';
+    const kvs = [
+      r.main ? kv('Схема', esc(r.main.sch || '—')) : '',
+      r.main && r.lessons ? kv('Уроков', String(r.lessons)) : '',
+      r.main ? kv('Начислено', som(r.acc) + (r.per && r.stSum !== r.acc ? ` <small class="muted">по ученикам ${money(r.stSum)}</small>` : '')) : '',
+      r.tr ? kv('За пробные', som(r.tr)) : '',
+      r.corr ? kv('Корректировка', (r.corr > 0 ? '+' : '−') + som(Math.abs(r.corr))) : '',
+      r.main ? kv('Итого', `<b>${som(r.grand)}</b>`) : '',
+      ...r.manual.map((x) => kv(`Выдано ${esc(ddmm(x.paid).slice(0, 5))}`, `${som(x.total)}${x.sch.replace(/^вручную:?\s*/, '') ? ` <small class="muted">${esc(x.sch.replace(/^вручную:?\s*/, ''))}</small>` : ''}`)),
+      r.main && r.adv ? kv('К выплате', `<b>${som(r.toPay)}</b>`) : '',
+      r.main && r.main.paid ? kv('Отметил(а)', esc(r.main.by || '—')) : '',
+    ].join('');
+    const histRows = hist.map((hw) => {
+      const h = zpReport(t, hw);
+      return `<button type="button" class="row t-hour ${hw === w0 ? 'on' : ''}" data-zw="${esc(hw)}">
+        <div class="main"><div class="title">${esc(zpRange(hw))}</div>
+          <div class="meta">${h.open ? 'идёт период' : h.main && h.main.paid ? 'выплачено ' + esc(ddmm(h.main.paid).slice(0, 5)) : h.main ? 'не выплачено' : 'только ручные выплаты'}${h.lessons ? ' · ' + lessonsTxt(h.lessons) : ''}</div></div>
+        <b class="dr-sum">${money(h.main ? h.grand : h.adv)}</b></button>`;
+    }).join('');
+    return sheetHead(esc(t)) + `
+      <div class="dr-ph">${nav(hist[i + 1], 'prev')}<div class="dr-ph-t"><b>${esc(zpRange(w0))}</b>${status}</div>${nav(i > 0 ? hist[i - 1] : '', 'next')}</div>
+      <div class="hello zp-hello">
+        ${drStat(kSom(r.main ? (r.adv ? r.toPay : r.grand) : r.adv), r.main ? (r.adv ? 'к выплате' : 'итого за период') : 'выдано вручную')}
+        ${drStat(r.lessons || 0, plural(r.lessons || 0, ['урок', 'урока', 'уроков']))}
+        ${drStat(r.per ? r.per.length : '—', r.per ? plural(r.per.length, ['ученик', 'ученика', 'учеников']) : 'учеников')}
+      </div>
+      ${groups}${noPer}
+      ${r.formula ? `<div class="dr-formula">${esc(r.formula)}</div>` : ''}
+      ${kvs ? tSec('Итог', null, `<div class="list kv dr-kv">${kvs}</div>`) : ''}
+      ${r.open ? '<p class="hint">Период ещё идёт: CRM обновляет цифры раз в час по «Базе учеников», окончательные — в воскресенье вечером.</p>' : ''}
+      ${hist.length > 1 ? tSec('Все периоды', hist.length, `<div class="list">${histRows}</div>`) : ''}
+      <div class="sheet-foot dr-zp-foot">
+        <button class="btn lg" data-act="openCab" data-name="${esc(t)}">Кабинет</button>
+        <button class="btn primary lg" data-zcopy="1">Скопировать отчёт</button></div>`;
+  }, {
+    live: true, data: { w },
+    after: (sh) => {
+      sh.panel.addEventListener('click', async (e) => {
+        if (e.target.closest('[data-act=openCab]')) { sh.close(); return; }
+        const b = e.target.closest('[data-zw]');
+        if (b) { sh.data.w = b.dataset.zw; sh.render(); sh.panel.scrollTop = 0; return; }
+        if (!e.target.closest('[data-zcopy]')) return;
+        const text = zpReportText(zpReport(t, sh.data.w));
+        try { await navigator.clipboard.writeText(text); toast('Отчёт скопирован — вставьте его в WhatsApp'); }
+        catch { copySheet('Отчёт о ЗП', text); }
+      });
     },
   });
 }
@@ -829,6 +959,7 @@ const DR_ACT = {
   drRec(el) { const x = DR.data.recurring.find((e) => e.id === el.dataset.id); if (x) openRecurring(x); },
   drGoals() { openGoals(DR.month || curYM()); },
   drZpAdd() { openZpAdd(); },
+  drZpOpen(el) { openZpReport(el.dataset.t, el.dataset.w); },
   admOpen(el, e) {
     if (e && e.target.closest('button')) return;
     const k = el.dataset.k; S.expanded[k] = !S.expanded[k]; render();

@@ -612,8 +612,13 @@ const Demo = (() => {
     for (let i = 0; i < 14; i++) {
       const w = addD(ws(), -7 * i);
       TEACHERS.forEach((t, j) => {
-        const total = 3000 + ((j * 1700 + i * 900) % 6000);
-        zp.push({ w, t, sch: j === 2 || j === 3 ? '% от оплат' : 'За уроки', l: 10 + j, acc: total - 200, tr: 200, corr: 0, total,
+        let total = 3000 + ((j * 1700 + i * 900) % 6000), per = null, l = 10 + j;
+        if (i < 4 && !(j === 2 || j === 3)) { // разбивка по ученикам, как её запоминает сверка «Базы»
+          const kids = ['Каролина', 'Ибрагим', 'Ариет', 'Эмир', 'Ангелина', 'Асема', 'Даниель', 'Нурболот', 'Эсмира', 'Рауль'];
+          per = kids.map((n, k) => { const f = k < 8 ? 'Группа' : 'Инд', les = k === 5 || (k + i + j) % 7 === 0 ? 4 : 3; return [n, f, les, les * (f === 'Инд' ? 400 : 200)]; });
+          l = per.reduce((x, r) => x + r[2], 0); total = per.reduce((x, r) => x + r[3], 0) + 200;
+        }
+        zp.push({ w, t, sch: j === 2 || j === 3 ? '% от оплат' : 'За уроки', l, acc: total - 200, tr: 200, corr: 0, total, per,
           paid: i >= 1 && !(i === 1 && j === 4) ? addD(w, 6) : '', by: 'Алтынай' });
       });
     }
