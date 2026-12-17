@@ -425,7 +425,7 @@ function drFinance() {
     return `<div class="dr-week">${head}
       ${rows.map((x) => `<div class="row dr-zp-row">
         <div class="main tap" data-act="drZpOpen" data-w="${esc(x.w)}" data-t="${esc(x.t)}"><div class="title dr-zp-name">${esc(x.t)}${ic('chev', 2.4)}</div>
-          <div class="meta">${esc(x.sch || '')}${/^вручную/.test(x.sch || '') && x.paid ? ` · выплачено ${esc(ddmm(x.paid))}` : ''}${x.l ? ` · уроков ${x.l}` : ''}${x.tr ? ` · за пробные ${money(x.tr)}` : ''}${x.corr ? ` · корр. ${money(x.corr)}` : ''}</div></div>
+          <div class="meta">${esc(x.sch || '')}${/^вручную/.test(x.sch || '') && x.paid ? ` · выплачено ${esc(ddmm(x.paid))}` : ''}${!/^вручную/.test(x.sch || '') && !x.paid && !x.total && x.acc ? ' · выдано вручную' : ''}${x.l ? ` · уроков ${x.l}` : ''}${x.tr ? ` · за пробные ${money(x.tr)}` : ''}${x.corr ? ` · корр. ${money(x.corr)}` : ''}</div></div>
         <b class="dr-sum">${money(x.total)}</b>
         ${x.paid
           ? `<button type="button" class="btn ok dr-paid" data-act="drPaid" data-row="${x.row || ''}" data-w="${esc(x.w)}" data-t="${esc(x.t)}" data-v="0" title="Отметил(а): ${esc(x.by)}">${ic('check', 2.6)}${esc(ddmm(x.paid).slice(0, 5))}</button>`
@@ -980,11 +980,12 @@ const DR_ACT = {
     if (!x) return;
     const go = () => {
       if (paid) buzz(10);
+      el.disabled = true; // при медленной сети второе нажатие не уйдёт
       drRun('dirPaid', { week: w, teacher: t, row, paid }).then(() => {
         toast(paid ? `${t}: ${som(x.total)} — выплачено` : manual ? `${t}: выплата ${som(x.total)} удалена` : `${t}: отметка о выплате снята`, paid ? {
           action: 'Отменить', onAction: () => drRun('dirPaid', { week: w, teacher: t, row, paid: false }).catch(() => {}),
         } : {});
-      }).catch(() => {});
+      }).catch(() => { el.disabled = false; });
     };
     // ручная выплата без отметки не существует — снятие её удаляет, поэтому спросим
     const manual = /^вручную/.test(x.sch || '');
